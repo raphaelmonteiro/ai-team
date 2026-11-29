@@ -272,9 +272,41 @@ assert.equal(changeLabel('adhoc:x'), 'ad-hoc · x'); assert.equal(changeLabel(nu
   assert.match(x, /&lt;img src=x onerror=alert\(1\)&gt;/); assert.doesNotMatch(x, /<img/);
   // the Overview list: one button per task, by key, keyboard-reachable, no tooltip with the text
   const ov = overviewHtml(ch('add-x', { taskList: [T('1.1'), T('1.2'), T(null, { text: 'unnumbered <b>x</b>' })], tasks: { total: 3, done: 0, blocked: 0 }, trail: null }), null, 'orchestrator', false);
-  assert.match(ov, /<button type="button" class="ov-t todo" data-task="1\.1" aria-haspopup="dialog" aria-label="Open task 1\.1">/);
-  assert.match(ov, /<button type="button" class="ov-t todo" data-task="#3" aria-haspopup="dialog" aria-label="Open task #3">/);
+  assert.match(ov, /<button type="button" class="ov-t todo" data-task="1\.1" aria-haspopup="dialog" aria-label="Open task 1\.1" aria-describedby="[^"]+">/);
+  assert.match(ov, /<button type="button" class="ov-t todo" data-task="#3" aria-haspopup="dialog" aria-label="Open task #3" aria-describedby="[^"]+">/);
   assert.doesNotMatch(ov, /<div class="ov-t (todo|doing|test|done)/, 'no row is a div any more'); assert.doesNotMatch(ov, /class="x" title=/); assert.match(ov, /unnumbered &lt;b&gt;x&lt;\/b&gt;/); }
+
+// F-2: aria-describedby points to the element with the task's whole text; ids unique, also with a repeated or missing task id
+{ const T = (id, o = {}) => ({ id, done: false, section: 'Frontend', deps: { ids: [], unknown: false }, outside: [], text: id ? `${id} text of ${id}` : 'no id text', detail: '', detailCut: false, commits: [], ...o });
+  const LONG = `2.3 ${Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ')} end600`;
+  const list = [T('2.3', { text: LONG }), T('2.3'), T(null), T(null, { text: 'second without id' }), T('2.4')];
+  const a = ch('add-x', { taskList: list, tasks: { total: 5, done: 0, blocked: 0 }, trail: null }), b2 = ch('other:y', { taskList: list, tasks: { total: 5, done: 0, blocked: 0 }, trail: null });
+  const pages = [tasksHtml(a, null), overviewHtml(a, null, 'orchestrator', false), tasksHtml(b2, null), overviewHtml(b2, null, 'orchestrator', false)];
+  const all = pages.join('');
+  const ids = [...all.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, 'no two elements share an id, across the Board and Overview of two changes');
+  for (const h of pages) {
+    const opens = [...h.matchAll(/<button[^>]*data-task="[^"]*"[^>]*>/g)].map((m) => m[0]);
+    assert.equal(opens.length, 5);
+    for (const o of opens) {
+      const to = (o.match(/aria-describedby="([^"]+)"/) || [])[1]; assert.ok(to, 'every opener has aria-describedby'); assert.match(o, /aria-label="Open task /, 'the short label stays');
+      assert.equal((h.match(new RegExp(` id="${to.replace(/\./g, '\\.')}"`, 'g')) || []).length, 1, 'it points to one id in the same HTML');
+    }
+  }
+  const el = (h, to) => (h.match(new RegExp(` id="${to}">([^<]*)<`)) || [])[1];
+  const firstTo = (h) => h.match(/aria-describedby="([^"]+)"/)[1];
+  assert.equal(el(pages[0], firstTo(pages[0])), LONG.replace(/^2\.3 /, ''), 'the board description is the whole text, not the 3-line cut');
+  assert.equal(el(pages[1], firstTo(pages[1])), LONG.replace(/^2\.3 /, ''), 'so is the Overview row');
+  assert.notEqual(firstTo(pages[0]), firstTo(pages[2]), 'two change tabs do not share the id'); }
+
+// F-1: a repeated id warns in the modal (count and id from the data), and only then
+{ const T = (id, o = {}) => ({ id, done: false, section: 'Frontend', deps: { ids: [], unknown: false }, outside: [], text: `${id} text of ${id}`, detail: '', detailCut: false, commits: [], ...o });
+  const rep = taskModalHtml(ch('add-x', { id: 'add-x', taskList: [T('1'), T('2.3'), T('4'), T('2.3'), T('2.3')], runs: [] }), '2.3', { at: 1 });
+  assert.match(rep, /<p class="note warn tm-dupe">3 tasks in tasks\.md have the id 2\.3; this is the first one\.<\/p>/);
+  assert.match(rep, /data-fk="next" data-task-go="4"/); assert.match(rep, /2 of 5/, 'the position is still the place in tasks.md');
+  const one = taskModalHtml(ch('add-x', { id: 'add-x', taskList: [T('1'), T('2.3'), T('4')], runs: [] }), '2.3', { at: 1 });
+  assert.doesNotMatch(one, /tm-dupe|have the id/, 'no notice without a repeated id');
+  assert.doesNotMatch(taskModalHtml(ch('add-x', { id: 'add-x', taskList: [{ ...T(null), text: 'a' }, { ...T(null), text: 'a' }], runs: [] }), '#1', { at: 1 }), /tm-dupe/, 'tasks without an id never repeat a key'); }
 
 // the page's skeleton: a labelled modal <dialog> outside the re-rendered tab, and the old .kdet panel is gone
 { const page = (await import('node:fs')).readFileSync(new URL('../dashboard/index.html', import.meta.url), 'utf8');

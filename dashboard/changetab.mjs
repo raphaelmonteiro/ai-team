@@ -119,20 +119,24 @@ export function taskStatusHtml(k, { items = false } = {}) {
 }
 // the task's text without its leading id ("1.2 text" -> "text")
 export const taskLine = (k) => String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, '');
+// the id of the element that holds a task's whole text, unique in the page: view (board | overview) + the change + the
+// card's position (a repeated task id or a task without one still gets its own); anything outside [A-Za-z0-9_-] is hex-coded so two changes never collide
+const descId = (view, changeId, n) => `tk-${view}-${String(changeId).replace(/[^A-Za-z0-9_-]/g, (ch) => `.${ch.charCodeAt(0).toString(16)}`)}-${n}`;
 export function tasksHtml(c, taskSel = null) {
   const b = taskBoard(c);
   if (!b.total) return '<p class="note">This change has no tasks in tasks.md.</p>';
   const sel = taskSel ? b.cards.find((x) => x.key === taskSel) : null;
   const pct = (n) => `${(100 * n / b.total).toFixed(1)}%`;
   const card = (k) => {
+    const did = descId('b', c.id, b.cards.indexOf(k));
     // every item is its own element (class mi, nowrap in the page): the line wraps only between items and the "+ details" marker is a flex sibling, never glued to a text node
     const meta = taskStatusHtml(k, { items: true });
     const kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
     const fb = findingsBadge(k);
     // a click opens the task's modal (index.html): the card is a summary, so no tooltip repeats its text; sel = the open task
     const more = k.detail ? '<span class="kmore">+ details</span>' : '';
-    return `<button type="button" class="kc ${k.col}${k.bad ? ' bad' : ''}${sel && sel.key === k.key ? ' sel' : ''}" data-task="${esc(k.key)}" aria-haspopup="dialog" aria-label="Open task ${esc(k.id || k.key)}"><div class="top"><span class="kind k-${kc}" title="${esc(k.section)}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span>${k.agent && k.col !== 'done' ? `<span class="kav" title="${esc(k.agent)}">${esc(initials(k.agent))}</span>` : ''}<span class="kopen" aria-hidden="true">⤢</span></div>${k.time.measured != null ? `<div class="ktime measured" title="measured from the agents' task marks (task.sh)${k.time.measuredFlows ? `: ${esc(Object.entries(k.time.measuredFlows).map(([f, ms]) => `${FLOW_LABEL[f] || f} ${fmtDur(ms)}`).join(' · '))}` : ''}">⏱ ${fmtDur(k.time.measured)}</div>`
-      : k.time.own || k.time.shared ? `<div class="ktime" title="no task marks: own = rounds that cite only this task · shared = rounds that cite it with other tasks (shown whole)">⏱ ${k.time.own ? fmtDur(k.time.own) : ''}${k.time.own && k.time.shared ? ' + ' : ''}${k.time.shared ? `${fmtDur(k.time.shared)} shared` : ''}</div>` : ''}<div class="x">${esc(taskLine(k))}</div>${meta || fb || more ? `<div class="meta">${meta}${fb}${more}</div>` : ''}</button>`;
+    return `<button type="button" class="kc ${k.col}${k.bad ? ' bad' : ''}${sel && sel.key === k.key ? ' sel' : ''}" data-task="${esc(k.key)}" aria-haspopup="dialog" aria-label="Open task ${esc(k.id || k.key)}" aria-describedby="${did}"><div class="top"><span class="kind k-${kc}" title="${esc(k.section)}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span>${k.agent && k.col !== 'done' ? `<span class="kav" title="${esc(k.agent)}">${esc(initials(k.agent))}</span>` : ''}<span class="kopen" aria-hidden="true">⤢</span></div>${k.time.measured != null ? `<div class="ktime measured" title="measured from the agents' task marks (task.sh)${k.time.measuredFlows ? `: ${esc(Object.entries(k.time.measuredFlows).map(([f, ms]) => `${FLOW_LABEL[f] || f} ${fmtDur(ms)}`).join(' · '))}` : ''}">⏱ ${fmtDur(k.time.measured)}</div>`
+      : k.time.own || k.time.shared ? `<div class="ktime" title="no task marks: own = rounds that cite only this task · shared = rounds that cite it with other tasks (shown whole)">⏱ ${k.time.own ? fmtDur(k.time.own) : ''}${k.time.own && k.time.shared ? ' + ' : ''}${k.time.shared ? `${fmtDur(k.time.shared)} shared` : ''}</div>` : ''}<div class="x" id="${did}">${esc(taskLine(k))}</div>${meta || fb || more ? `<div class="meta">${meta}${fb}${more}</div>` : ''}</button>`;
   };
   const cols = ['todo', 'doing', 'test', 'done'].map((col) => {
     const [g, label, rule] = COL_HEAD[col], list = b.cards.filter((x) => x.col === col);
@@ -267,10 +271,11 @@ export function overviewHtml(c, filter, main, mainLive) {
   const b = taskBoard(c);
   const COLG = { todo: '○', doing: '●', test: '◐', done: '✓' };
   const tasks = b.total ? `<section class="ov-sec"><div class="ov-h">Tasks <b>${b.counts.done}/${b.total}</b><button type="button" class="lnk" data-view-go="tasks">open the board</button></div>
-    <div class="ov-tasks">${b.cards.map((k) => {
+    <div class="ov-tasks">${b.cards.map((k, n) => {
+      const did = descId('o', c.id, n);
       const kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
       const who = k.col === 'doing' ? `<span class="ok">● ${esc(k.agent || '?')}</span>` : k.blocked ? `<span class="warn">⊘ ${k.waits.length ? esc(k.waits.join(', ')) : 'blocked'}</span>` : k.col === 'test' && k.bad ? '<span class="bad">tests ✗</span>' : k.time.measured != null ? `<span class="sub">⏱ ${fmtDur(k.time.measured)}</span>` : '';
-      return `<button type="button" class="ov-t ${k.col}" data-task="${esc(k.key)}" aria-haspopup="dialog" aria-label="Open task ${esc(k.id || k.key)}"><span class="g">${COLG[k.col]}</span><span class="kind k-${kc}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span><span class="x">${esc(taskLine(k))}</span>${findingsBadge(k)}${who}</button>`;
+      return `<button type="button" class="ov-t ${k.col}" data-task="${esc(k.key)}" aria-haspopup="dialog" aria-label="Open task ${esc(k.id || k.key)}" aria-describedby="${did}"><span class="g">${COLG[k.col]}</span><span class="kind k-${kc}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span><span class="x" id="${did}">${esc(taskLine(k))}</span>${findingsBadge(k)}${who}</button>`;
     }).join('')}</div></section>` : '';
   const cur = c.trail && (c.trail.steps || []).find((s2) => s2.state === 'active');
   const w = c.waiting;
