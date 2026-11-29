@@ -860,13 +860,13 @@ import { esc, fmtDur, fmtTok, fmtTime, fmtClock, fmtUsd, mdToHtml, getJson, moun
 import { teamHtml, settingsHtml, notifyBody, confBar } from './views.mjs';
 import { topHtml, homeHtml, inboxHtml, eventsHtml, changeHtml, moreHtml, navHtml, inboxCount, sessionHtml, notifyHtml } from './mobile.mjs';
 import { matchKey, helpRows } from './keys.mjs';
-import { explorerGroups, treeHtml, loadLayout, saveLayout, clampSide, clampPanel, placeTab, afterClose, problemsList, eventsLog, PANEL_TABS, taskBoard, KIND_CLASSES, timeBoard, roundTime, TIME_KINDS, outputOptions, followRun, outputRows, sessionsNow, liveRounds } from './shell.mjs';
+import { taskDetail, explorerGroups, treeHtml, loadLayout, saveLayout, clampSide, clampPanel, placeTab, afterClose, problemsList, eventsLog, PANEL_TABS, taskBoard, KIND_CLASSES, timeBoard, roundTime, TIME_KINDS, outputOptions, followRun, outputRows, sessionsNow, liveRounds } from './shell.mjs';
 import { testFailHtml, FLOW_VERB, taskLabel, avatar, fileUrl } from './render.mjs';
 import { stageOf, roundsSpark, changeDetail, boardTable, sessionsNowHtml, recentHtml, cardHtml } from './overview.mjs';
 import { composerHtml, asksHtml, targets, suggestions, quoteText } from './compose.mjs';
 import { threadHtml, arrived } from './thread.mjs';
 import { ui, isOpen, setOpen, setBoardView as keepBoardView, setChangeSort, seenAt as seenAtOf, markSeen } from './uistate.mjs';
-import { runsTable, chatHtml, tasksHtml, timeHtml, stepsLine, overviewHtml } from './changetab.mjs';
+import { runsTable, chatHtml, tasksHtml, timeHtml, stepsLine, overviewHtml, taskModalHtml } from './changetab.mjs';
 const $ = (s, el = document) => el.querySelector(s);
 // ---- IDE shell: explorer width, visibility and folded groups are kept per browser ----
 const layout = loadLayout(store);
@@ -1755,6 +1755,68 @@ function renderTab(keep) {
     if (keep) dr.scrollTop = scroll; else hideHc();
     tick();
   }
+  renderTaskModal();
+}
+// ---- the task modal: a native <dialog> (#taskdlg) outside #dbody, so the periodic re-render of the tab never touches
+// it. The open task is the tab's state (drawer.taskSel = its key, taskText = the text seen on open so a positional key
+// can tell another task took its place, taskFrom = the card or row that opened it, for the focus on close). The HTML
+// comes from taskModalHtml and is swapped only when it changed, with the scroll and the focused control put back.
+let tmHtml = '', tmKey = null, tmDownOnBackdrop = false;
+const taskOpen = () => $('#taskdlg').open;
+const cardOf = (c, key) => taskBoard(c).cards.find((k) => k.key === key) || null;
+function renderTaskModal() {
+  const dlg = $('#taskdlg'), root = $('#taskdlg-root');
+  const c = drawer && drawer.kind === 'change' && drawer.taskSel != null && !isMob ? state.changes.find((x) => x.id === drawer.id) : null;
+  if (!c) { if (dlg.open) dlg.close(); tmHtml = ''; tmKey = null; return; }
+  const html = taskModalHtml(c, drawer.taskSel, { seenText: drawer.taskText });
+  const fresh = !dlg.open;
+  if (fresh || html !== tmHtml) {
+    const same = !fresh && tmKey === drawer.taskSel, old = root.querySelector('.tm-body');
+    const scroll = same && old ? old.scrollTop : 0, ae = document.activeElement;
+    const fk = !fresh && dlg.contains(ae) ? (ae.dataset && ae.dataset.fk) || '' : null;
+    root.innerHTML = html; tmHtml = html; tmKey = drawer.taskSel;
+    const body = root.querySelector('.tm-body'); if (body) { body.tabIndex = -1; body.scrollTop = scroll; }
+    if (fk !== null) {   // the focus was in the dialog: the same control if it is still there and enabled, else the body
+      const el = fk ? root.querySelector(`[data-fk="${CSS.escape(fk)}"]`) : null;
+      (el && !el.disabled ? el : body).focus({ preventScroll: true });
+    }
+    tick();
+  }
+  if (fresh) { dlg.showModal(); const b = root.querySelector('.tm-body'); if (b) b.focus({ preventScroll: true }); }
+}
+// where the focus goes when the modal closes: the card or row that opened it (found by key: the board may have been
+// rebuilt), else the task now shown, else the tab area
+function focusOpener(...keys) {
+  const db = $('#dbody');
+  for (const k of keys) { const el = k != null && db.querySelector(`[data-task="${CSS.escape(k)}"]`); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); return; } }
+  $('#drawer').focus({ preventScroll: true });
+}
+function openTask(key) {
+  if (!drawer || drawer.kind !== 'change' || isMob) return;
+  const c = state.changes.find((x) => x.id === drawer.id), k = c && cardOf(c, key);
+  if (!k || drawer.taskSel === key) return;   // a task that is not there: just the tab; the open one is not opened twice
+  drawer.taskSel = key; drawer.taskText = k.text; drawer.taskFrom = key;
+  pinTab(drawer); renderTab(true);
+}
+function closeTask({ restore = true } = {}) {
+  const d = drawer; if (!d) return;
+  const from = d.taskFrom, was = d.taskSel;
+  d.taskSel = null; d.taskText = null; d.taskFrom = null;
+  renderTaskModal(); renderTab(true);
+  if (restore) focusOpener(from, was); else $('#drawer').focus({ preventScroll: true });
+}
+// previous / next by position (a key that is not there or an end: nothing happens, false)
+function taskStep(dir) {
+  if (!taskOpen() || !drawer) return false;
+  const c = state.changes.find((x) => x.id === drawer.id), d = c && taskDetail(c, drawer.taskSel, Date.now(), drawer.taskText);
+  const to = d && d.found ? (dir < 0 ? d.prev : d.next) : null, k = to && cardOf(c, to);
+  if (!k) return false;
+  drawer.taskSel = to; drawer.taskText = k.text; renderTab(true);
+}
+{ const dlg = $('#taskdlg');
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeTask(); });   // the browser's own Esc: the same way out as the keymap
+  dlg.addEventListener('pointerdown', (e) => { tmDownOnBackdrop = e.target === dlg; });
+  dlg.addEventListener('click', (e) => { const on = e.target === dlg && tmDownOnBackdrop; tmDownOnBackdrop = false; if (on) closeTask(); });   // pressed and released on the backdrop
 }
 // deep link: #change=<id> / #agent=<name> opens that drawer (on load, after the first state, and on hashchange)
 let pendingHash = parseHash(location.hash);
@@ -1772,15 +1834,16 @@ document.addEventListener('toggle', (e) => { const el = e.target; if (el.tagName
 function activate(e) {
   if (e.type === 'keydown') { if (e.key !== 'Enter' && e.key !== ' ') return; if (e.target.matches('input, textarea, button, a, summary, select')) return; }
   const t = e.target.closest ? e.target : null; if (!t) return;
+  if (e.type === 'click' && t.closest('[data-task-close]')) { e.preventDefault(); return closeTask(); }
   if (t.closest('button[data-seen]')) { e.preventDefault(); e.stopPropagation(); markSeen(projDir()); lastMainHtml = ''; render(); return; }
   const oc = t.closest('a[data-open-change]');
   if (oc && e.type === 'click') { e.preventDefault(); return openDrawer('change', oc.dataset.openChange); }
   const vg = t.closest('[data-view-go]');
-  if (vg && drawer && e.type === 'click') { e.preventDefault(); drawer.view = vg.dataset.viewGo; drawer.file = null; pinTab(drawer); saveTabs(); return rerender(); }
+  if (vg && drawer && e.type === 'click') { e.preventDefault(); if (vg.closest('#taskdlg')) closeTask({ restore: false }); drawer.view = vg.dataset.viewGo; drawer.file = null; pinTab(drawer); saveTabs(); return rerender(); }
   const tk = t.closest('[data-task]');
-  if (tk && drawer && e.type === 'click') { e.preventDefault(); drawer.taskSel = drawer.taskSel === tk.dataset.task ? null : tk.dataset.task; pinTab(drawer); return rerender(); }
+  if (tk && drawer && e.type === 'click') { e.preventDefault(); return openTask(tk.dataset.task); }
   const fl = t.closest('a[data-file]');
-  if (fl && drawer && drawer.kind === 'change' && e.type === 'click') { e.preventDefault(); drawer.file = drawer.file === fl.dataset.file ? null : fl.dataset.file; pinTab(drawer); return rerender(); }
+  if (fl && drawer && drawer.kind === 'change' && e.type === 'click') { e.preventDefault(); if (fl.closest('#taskdlg')) closeTask({ restore: false }); drawer.file = drawer.file === fl.dataset.file ? null : fl.dataset.file; pinTab(drawer); return rerender(); }
   if (t.closest('[data-doc-close]')) { e.preventDefault(); if (drawer) drawer.file = null; return rerender(); }
   if (t.closest('[data-diff-refresh]')) { e.preventDefault(); if (drawer) { diffCache.delete(drawer.id); rerender(); } return; }
   const jp = t.closest('a[data-jump]');
@@ -2259,10 +2322,14 @@ const KEY_ACTIONS = {
   close: () => (drawer ? closeDrawer() : false),
   back: () => (drawer ? activateTab(-1) : false),
   help: () => palette.help(SHORTCUTS),
+  // the task modal (two keys per move share an action)
+  modalClose: () => (taskOpen() ? closeTask() : false),
+  modalPrev: () => taskStep(-1), modalPrevK: () => taskStep(-1),
+  modalNext: () => taskStep(1), modalNextJ: () => taskStep(1),
 };
 document.addEventListener('keydown', (e) => {
   const ae = document.activeElement;
-  const hit = matchKey(e, { mac, typing: typing(e), paletteOpen: palette.isOpen(), inTab: !!drawer, inDecision: !!(ae && ae.closest && ae.closest('.dec')) });
+  const hit = matchKey(e, { mac, typing: typing(e), paletteOpen: palette.isOpen(), modalOpen: taskOpen(), inTab: !!drawer, inDecision: !!(ae && ae.closest && ae.closest('.dec')) });
   if (!hit || hit.handledBy) return;
   const act = KEY_ACTIONS[hit.id]; if (!act) return;
   if (act(hit.arg) !== false) e.preventDefault();
