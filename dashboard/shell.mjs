@@ -273,14 +273,16 @@ export function taskBoard(change, at = Date.now()) {
 // ---- the modal of one task: everything the dashboard knows about it, from the same board (columns and rules of
 // taskBoard) plus the rounds, marks and findings that cite it. key = the card key (the id, or "#<n>" without one);
 // seenText: the text the page saw when it opened a positional key, so a task that took its place is "not found".
-// Neighbours go by position, skipping a duplicate of the same id (a key opens its first card; the rest of the
-// list stays reachable). Shared rounds are shown whole (never split), rounds without a price are counted apart.
+// Neighbours go by position over the FIRST card of each key only (a key opens its first card, so a repeated id is
+// skipped in both directions and the walk can never loop); dupes = how many cards share this key. Shared rounds are shown whole (never split), rounds without a price are counted apart.
 export function taskDetail(change, key, at = Date.now(), seenText = null) {
   const b = taskBoard(change, at);
   const i = b.cards.findIndex((c) => c.key === key);
   const card = i < 0 ? null : b.cards[i];
   if (!card || (seenText != null && /^#\d+$/.test(key) && card.text !== seenText)) return { found: false, key };
-  const other = (c) => c.key !== key;
+  const firstOf = (c, j) => b.cards.findIndex((x) => x.key === c.key) === j;   // the card is the first one of its key
+  const prevCard = b.cards.slice(0, i).reverse().find((c, n) => firstOf(c, i - 1 - n));
+  const nextCard = b.cards.slice(i + 1).find((c, n) => firstOf(c, i + 1 + n));
   const rs = ((change && change.runs) || []).filter((r) => card.runIds.includes(r.id)).sort((a, b2) => (a.start || 0) - (b2.start || 0));
   const known = new Set(b.cards.filter((c) => c.id).map((c) => c.id)), ticked = new Set(b.cards.filter((c) => c.id && c.ticked).map((c) => c.id));
   const deps = [...card.deps.ids.map((id) => ({ id, done: ticked.has(id), known: known.has(id) })), ...card.outside.map((id) => ({ id, done: false, known: false }))];
@@ -299,7 +301,7 @@ export function taskDetail(change, key, at = Date.now(), seenText = null) {
     fresh: list.reduce((n, r) => n + ((r.tokenSplit && r.tokenSplit.fresh) || 0), 0), cached: list.reduce((n, r) => n + ((r.tokenSplit && r.tokenSplit.cached) || 0), 0) });
   const all = card.findings.all, open = all.filter((f) => f.status === 'open');
   return { found: true, key, card, index: i + 1, total: b.total,
-    prev: i > 0 ? b.cards[i - 1].key : null, next: (b.cards.slice(i + 1).find(other) || {}).key || null,
+    prev: prevCard ? prevCard.key : null, next: nextCard ? nextCard.key : null, dupes: b.cards.filter((c) => c.key === key).length,
     deps, neededBy, first: starts.length ? Math.min(...starts) : null, last: !running && ends.length ? Math.max(...ends) : null, running, agents,
     time: { measured: card.time.measured, flows: card.time.measuredFlows, own: card.time.own, shared: card.time.shared, rounds: rs.length, sharedRounds: rs.filter((r) => !mine(r)).length },
     cost: rs.length ? { own: sum(rs.filter(mine)), shared: sum(rs.filter((r) => !mine(r))) } : null,

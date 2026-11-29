@@ -210,6 +210,13 @@ assert.deepEqual(['Backend', '2. Frontend (integrator)', 'Infra', 'Investigation
     d = taskDetail(dup, '2.3', at); assert.deepEqual([d.index, d.total, d.prev, d.next], [2, 4, '1.1', '2.4'], 'a duplicate id opens the first and next skips the twin');
     assert.equal(taskDetail(dup, '2.4', at).prev, '2.3');
     assert.deepEqual(taskDetail({ taskList: [t('3.1')], runs: [] }, '3.1', at).prev, null, 'a single task has no neighbours');
+    // F-1: twins that are not neighbours (ids 1, 2, 2.3, 4, 2.3, 6, 7): the walk visits the first card of each key, both ways, from anywhere, no loop
+    const far = { taskList: ['1', '2', '2.3', '4', '2.3', '6', '7'].map((id) => t(id)), runs: [] };
+    const walk = (from, dir) => { const seen = [from]; for (let k = from; seen.length < 20;) { const n = taskDetail(far, k, at)[dir]; if (!n) break; seen.push(n); k = n; } return seen; };
+    assert.deepEqual(walk('1', 'next'), ['1', '2', '2.3', '4', '6', '7'], 'next visits every key once, the 3rd twin only');
+    assert.deepEqual(walk('7', 'prev'), ['7', '6', '4', '2.3', '2', '1'], 'prev is the reverse');
+    for (const k of ['1', '2', '2.3', '4', '6', '7']) assert.ok(walk(k, 'next').length < 20 && walk(k, 'prev').length < 20, 'no loop from ' + k);
+    assert.deepEqual([taskDetail(far, '2.3', at).dupes, taskDetail(far, '4', at).dupes, taskDetail(far, '2.3', at).index], [2, 1, 3], 'dupes counts the cards of the key; the index is the first one');
     // the card carries the model the board draws, plus detail, commits and deps
     const e = { taskList: [t('2.1', { detail: '- case A', detailCut: true, commits: ['abc1234'] })], runs: [] };
     const card = taskBoard(e).cards[0];
