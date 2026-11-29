@@ -102,6 +102,23 @@ export function findingRow(f) {
   const sev = /blocking/.test(f.severity) ? 'blk' : /backlog/.test(f.severity) ? 'bl' : 'fba';
   return `<div class="fr ${f.status}"><div class="frh"><b>${esc(f.id)}</b><span class="fsev ${sev}">${esc(f.severity)}</span><span class="fst ${f.status}">${esc(FSTATUS[f.status] || f.status)}</span><code>${esc(f.file)}${f.line ? `:${esc(f.line)}` : ''}</code><span class="sub">${esc(f.category)} · round ${f.round}${f.taskSource === 'commit' ? ' · task from the commit' : ''}</span></div>${f.problem ? `<div class="frp">${esc(f.problem)}</div>` : ''}${f.fix ? `<div class="frf"><b>Fix</b> ${esc(f.fix)}</div>` : ''}</div>`;
 }
+// the task's status line, one source for the card (items: every item its own .mi element, nowrap) and the modal
+// (items: false, plain text separated by " · "); '' when the task has nothing to say
+export function taskStatusHtml(k, { items = false } = {}) {
+  const tests = () => (k.bad ? `<span class="bad">tests ✗ ${k.tests && k.tests.failed ? `${k.tests.failed} failed` : 'failed'}${k.agent ? ` · ${esc(k.agent)}` : ''}</span>` : `<span class="warn">ended ${fmtTime(k.endedAt)} · not ticked yet</span>`);
+  if (k.col === 'doing') {
+    const who = `● ${esc(k.agent || '?')} ${esc(FLOW_VERB[k.flow] || 'working')}`;
+    return items ? `<span class="ok mi">${who}</span><span class="ok mi" data-since="${k.since}"></span>${k.ticked ? '<span class="mi">✓ ticked</span>' : ''}`
+      : `<span class="ok">${who} · <span data-since="${k.since}"></span></span>${k.ticked ? ' · ✓ ticked' : ''}`;
+  }
+  if (k.col === 'test') return tests();
+  if (k.col === 'todo' && k.blocked) return `<span class="warn">⊘ ${k.waits.length ? `waits for ${esc(k.waits.join(', '))}` : 'blocked'}</span>`;
+  if (k.col === 'todo' && k.queued) return `<span class="sub" title="cited by the running round, not started yet (the agent marks each task it starts)">◷ next in ${esc(k.queued)}'s round</span>`;
+  if (k.col === 'done') return items ? '<span class="mi">✓ ticked</span>' : '✓ ticked';
+  return '';
+}
+// the task's text without its leading id ("1.2 text" -> "text")
+export const taskLine = (k) => String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, '');
 export function tasksHtml(c, taskSel = null) {
   const b = taskBoard(c);
   if (!b.total) return '<p class="note">This change has no tasks in tasks.md.</p>';
@@ -109,17 +126,13 @@ export function tasksHtml(c, taskSel = null) {
   const pct = (n) => `${(100 * n / b.total).toFixed(1)}%`;
   const card = (k) => {
     // every item is its own element (class mi, nowrap in the page): the line wraps only between items and the "+ details" marker is a flex sibling, never glued to a text node
-    const meta = k.col === 'doing' ? `<span class="ok mi">● ${esc(k.agent || '?')} ${esc(FLOW_VERB[k.flow] || 'working')}</span><span class="ok mi" data-since="${k.since}"></span>${k.ticked ? '<span class="mi">✓ ticked</span>' : ''}`
-      : k.col === 'test' ? (k.bad ? `<span class="bad">tests ✗ ${k.tests && k.tests.failed ? `${k.tests.failed} failed` : 'failed'}${k.agent ? ` · ${esc(k.agent)}` : ''}</span>` : `<span class="warn">ended ${fmtTime(k.endedAt)} · not ticked yet</span>`)
-      : k.col === 'todo' && k.blocked ? `<span class="warn">⊘ ${k.waits.length ? `waits for ${esc(k.waits.join(', '))}` : 'blocked'}</span>`
-      : k.col === 'todo' && k.queued ? `<span class="sub" title="cited by the running round, not started yet (the agent marks each task it starts)">◷ next in ${esc(k.queued)}'s round</span>`
-      : k.col === 'done' ? '<span class="mi">✓ ticked</span>' : '';
+    const meta = taskStatusHtml(k, { items: true });
     const kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
     const fb = findingsBadge(k);
     // a click opens the task's modal (index.html): the card is a summary, so no tooltip repeats its text; sel = the open task
     const more = k.detail ? '<span class="kmore">+ details</span>' : '';
     return `<button type="button" class="kc ${k.col}${k.bad ? ' bad' : ''}${sel && sel.key === k.key ? ' sel' : ''}" data-task="${esc(k.key)}" aria-haspopup="dialog" aria-label="Open task ${esc(k.id || k.key)}"><div class="top"><span class="kind k-${kc}" title="${esc(k.section)}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span>${k.agent && k.col !== 'done' ? `<span class="kav" title="${esc(k.agent)}">${esc(initials(k.agent))}</span>` : ''}<span class="kopen" aria-hidden="true">⤢</span></div>${k.time.measured != null ? `<div class="ktime measured" title="measured from the agents' task marks (task.sh)${k.time.measuredFlows ? `: ${esc(Object.entries(k.time.measuredFlows).map(([f, ms]) => `${FLOW_LABEL[f] || f} ${fmtDur(ms)}`).join(' · '))}` : ''}">⏱ ${fmtDur(k.time.measured)}</div>`
-      : k.time.own || k.time.shared ? `<div class="ktime" title="no task marks: own = rounds that cite only this task · shared = rounds that cite it with other tasks (shown whole)">⏱ ${k.time.own ? fmtDur(k.time.own) : ''}${k.time.own && k.time.shared ? ' + ' : ''}${k.time.shared ? `${fmtDur(k.time.shared)} shared` : ''}</div>` : ''}<div class="x">${esc(String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, ''))}</div>${meta || fb || more ? `<div class="meta">${meta}${fb}${more}</div>` : ''}</button>`;
+      : k.time.own || k.time.shared ? `<div class="ktime" title="no task marks: own = rounds that cite only this task · shared = rounds that cite it with other tasks (shown whole)">⏱ ${k.time.own ? fmtDur(k.time.own) : ''}${k.time.own && k.time.shared ? ' + ' : ''}${k.time.shared ? `${fmtDur(k.time.shared)} shared` : ''}</div>` : ''}<div class="x">${esc(taskLine(k))}</div>${meta || fb || more ? `<div class="meta">${meta}${fb}${more}</div>` : ''}</button>`;
   };
   const cols = ['todo', 'doing', 'test', 'done'].map((col) => {
     const [g, label, rule] = COL_HEAD[col], list = b.cards.filter((x) => x.col === col);
@@ -155,17 +168,13 @@ export function taskModalHtml(change, key, opts = {}) {
   }
   const k = d.card, kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
   const [colGlyph, colLabel] = COL_HEAD[k.col];
-  const state = k.col === 'doing' ? `<span class="ok">● ${esc(k.agent || '?')} ${esc(FLOW_VERB[k.flow] || 'working')} · <span data-since="${k.since}"></span></span>${k.ticked ? ' · ✓ ticked' : ''}`
-    : k.col === 'test' ? (k.bad ? `<span class="bad">tests ✗ ${k.tests && k.tests.failed ? `${k.tests.failed} failed` : 'failed'}${k.agent ? ` · ${esc(k.agent)}` : ''}</span>` : `<span class="warn">ended ${fmtTime(k.endedAt)} · not ticked yet</span>`)
-    : k.col === 'todo' && k.blocked ? `<span class="warn">⊘ ${k.waits.length ? `waits for ${esc(k.waits.join(', '))}` : 'blocked'}</span>`
-    : k.col === 'todo' && k.queued ? `<span class="sub">◷ next in ${esc(k.queued)}'s round</span>`
-    : k.col === 'done' ? '✓ ticked' : '<span class="sub">not started</span>';
+  const state = taskStatusHtml(k) || '<span class="sub">not started</span>';
   const copyValue = `${k.id && !String(k.text).startsWith(k.id) ? `${k.id} ` : ''}${k.text}${k.detail ? `\n${k.detail}` : ''}`;
   const head = `<header class="tm-h"><div class="tm-top"><span class="kind k-${kc}" title="${esc(k.section)}">${esc(k.kind)}</span><h2 class="tm-title" id="taskdlg-title">Task <b>${esc(k.id || k.key)}</b></h2>
       <span class="tm-nav"><span class="sub tm-pos">${d.index} of ${d.total}</span>${go('prev', '← prev', d.prev, 'Previous task')}${go('next', 'next →', d.next, 'Next task')}${btn('copytext', 'copy text', ` data-copy="${esc(copyValue)}" aria-label="Copy the task text"`)}${close}</span></div>
       <div class="tm-meta"><span class="tm-col ${k.col}${k.bad ? ' bad' : ''}"><span class="g ${k.col}" aria-hidden="true">${colGlyph}</span>${colLabel}</span>${k.section ? `<span class="sub">${esc(k.section)}</span>` : ''}<span class="tm-state">${state}</span></div></header>`;
   // the text: the line without its id (the title says it), inline markdown; the continuation with lists
-  const line = String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, '');
+  const line = taskLine(k);
   const text = sec('Description', null, `<div class="tm-md"><p class="tm-line">${mdInline(line)}</p>${k.detail ? mdToHtml(flatMd(k.detail)) : ''}</div>${k.detailCut ? `<p class="note warn tm-cut">Cut at 4000 characters: <a href="${fileUrl(change.id, 'tasks.md')}" data-file="tasks.md" data-fk="file:tasks.md">the rest is in tasks.md</a></p>` : ''}${k.id ? '' : '<p class="note tm-noid">This task has no id, so rounds, marks and findings cannot cite it.</p>'}`, 'tm-text');
   const depBtn = (x, fk) => (x.known ? `<button type="button" class="tm-dep${x.done ? ' done' : ''}" data-fk="${fk}:${esc(x.id)}" data-task-go="${esc(x.id)}"><span class="g">${x.done ? '✓' : '○'}</span>${esc(x.id)}<span class="sub">${x.done ? 'done' : 'not done'}</span></button>`
     : `<span class="tm-dep out" title="not a task of this change"><span class="g">⊘</span>${esc(x.id)}<span class="sub">outside this change</span></span>`);
@@ -239,7 +248,7 @@ export function overviewHtml(c, filter, main, mainLive) {
     <div class="ov-tasks">${b.cards.map((k) => {
       const kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
       const who = k.col === 'doing' ? `<span class="ok">● ${esc(k.agent || '?')}</span>` : k.blocked ? `<span class="warn">⊘ ${k.waits.length ? esc(k.waits.join(', ')) : 'blocked'}</span>` : k.col === 'test' && k.bad ? '<span class="bad">tests ✗</span>' : k.time.measured != null ? `<span class="sub">⏱ ${fmtDur(k.time.measured)}</span>` : '';
-      return `<button type="button" class="ov-t ${k.col}" data-task="${esc(k.key)}" aria-haspopup="dialog" aria-label="Open task ${esc(k.id || k.key)}"><span class="g">${COLG[k.col]}</span><span class="kind k-${kc}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span><span class="x">${esc(String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, ''))}</span>${findingsBadge(k)}${who}</button>`;
+      return `<button type="button" class="ov-t ${k.col}" data-task="${esc(k.key)}" aria-haspopup="dialog" aria-label="Open task ${esc(k.id || k.key)}"><span class="g">${COLG[k.col]}</span><span class="kind k-${kc}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span><span class="x">${esc(taskLine(k))}</span>${findingsBadge(k)}${who}</button>`;
     }).join('')}</div></section>` : '';
   const cur = c.trail && (c.trail.steps || []).find((s2) => s2.state === 'active');
   const w = c.waiting;
