@@ -35,6 +35,24 @@ assert.equal(parseHash(''), null);
 assert.deepEqual(parseHash('#team'), { kind: 'team', id: 'team' });
 assert.deepEqual(parseHash('#settings'), { kind: 'settings', id: 'settings' });
 assert.equal(hashFor('settings', 'settings'), '#settings');
+{   // #change=<id>&task=<key>: the task's modal; a key by position round-trips (#5 → %235)
+  assert.equal(hashFor('change', 'add-x', '#5'), '#change=add-x&task=%235');
+  assert.deepEqual(parseHash(hashFor('change', 'add-x', '#5')), { kind: 'change', id: 'add-x', task: '#5' }, 'round trip of a key by position');
+  assert.deepEqual(parseHash('#change=add-x&task=2.3'), { kind: 'change', id: 'add-x', task: '2.3' });
+  assert.deepEqual(parseHash('#change=add-x&task=2.3a'), { kind: 'change', id: 'add-x', task: '2.3a' });
+  assert.equal(hashFor('change', 'add-x'), '#change=add-x', 'no task: the hash of today');
+  assert.equal(hashFor('change', 'add-x', null), '#change=add-x');
+  assert.equal(hashFor('change', 'add-x', ''), '#change=add-x');
+  assert.deepEqual(parseHash('#change=add-x'), { kind: 'change', id: 'add-x' }, 'no task key at all, not an undefined one');
+  assert.deepEqual(parseHash(hashFor('change', 'a b/c', '2.3')), { kind: 'change', id: 'a b/c', task: '2.3' }, 'an id that needs escaping');
+  assert.deepEqual(parseHash('#change=add-x&task=%E0%A4%A'), { kind: 'change', id: 'add-x' }, 'a malformed key: the change opens, no task');
+  assert.deepEqual(parseHash('#change=add-x&task='), { kind: 'change', id: 'add-x' }, 'an empty key: no task');
+  assert.equal(parseHash('#change=%E0%A4%A&task=2.3'), null, 'a malformed id is still ignored');
+  assert.deepEqual(parseHash('#agent=builder&task=2.3'), { kind: 'agent', id: 'builder' }, 'only a change has tasks');
+  assert.equal(hashFor('agent', 'builder', '2.3'), '#agent=builder');
+  assert.equal(hashFor('team', 'team', '2.3'), '#team');
+  assert.equal(parseHash('#task=2.3'), null);
+}
 assert.equal(parseHash('#teams'), null);
 
 assert.deepEqual(THEMES, ['auto', 'default', 'dracula', 'fallout', 'hacker', 'light']);

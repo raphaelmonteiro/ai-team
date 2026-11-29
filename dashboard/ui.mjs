@@ -180,17 +180,22 @@ export function rankCommands(cmds, query) {
     .map((x) => x.c);
 }
 
-// deep link to an open drawer: #change=<id> or #agent=<name>
-// #change=<id>, #agent=<name>, and the singleton tabs #team and #settings
+// deep link to an open drawer: #change=<id> or #agent=<name>, and the singleton tabs #team and #settings.
+// #change=<id>&task=<key> also opens that task's modal (the key is a task id or "#<n>", percent-encoded: #5 → %235);
+// a key that does not decode is dropped and the change still opens.
 export function parseHash(hash) {
   const h = String(hash || '');
   const one = /^#?(team|settings)$/.exec(h);
   if (one) return { kind: one[1], id: one[1] };
-  const m = /^#?(change|agent)=(.+)$/.exec(h);
+  const m = /^#?(change|agent)=(.+?)(?:&task=(.*))?$/.exec(h);
   if (!m) return null;
-  try { return { kind: m[1], id: decodeURIComponent(m[2]) }; } catch { return null; }
+  let id;
+  try { id = decodeURIComponent(m[2]); } catch { return null; }
+  const out = { kind: m[1], id };
+  if (m[1] === 'change' && m[3]) { try { const task = decodeURIComponent(m[3]); if (task) out.task = task; } catch { /* malformed key: no task */ } }
+  return out;
 }
-export const hashFor = (kind, id) => (kind === 'team' || kind === 'settings' ? `#${kind}` : `#${kind}=${encodeURIComponent(id)}`);
+export const hashFor = (kind, id, task) => (kind === 'team' || kind === 'settings' ? `#${kind}` : `#${kind}=${encodeURIComponent(id)}${kind === 'change' && task ? `&task=${encodeURIComponent(task)}` : ''}`);
 
 // a key typed into a field is text, never a shortcut
 export const typing = (e) => !!(e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]'));
