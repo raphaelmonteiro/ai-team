@@ -5,7 +5,8 @@
 //
 // mod: 'cmd' = ⌘ on a Mac, Ctrl elsewhere; 'ctrl' = Ctrl everywhere; 'alt' = Alt / ⌥; none = no modifier.
 // when: 'always' (even inside a text field), 'free' (not typing, palette closed), 'overview' (free and no tab open),
-//       'decision' (free, on the Overview, the focus inside a decision card).
+//       'decision' (free, on the Overview, the focus inside a decision card), 'modal' (the task modal is open: then
+//       only 'always' and 'modal' keys fire, so Esc closes the modal instead of leaving the tab, / and ? stay quiet).
 // handledBy: 'palette' = mountPalette (ui.mjs) owns it, here only for the help and the conflict check.
 
 export const KEYMAP = [
@@ -21,6 +22,12 @@ export const KEYMAP = [
   { id: 'close', mod: 'alt', code: 'KeyW', label: 'W', when: 'free', help: 'close the open tab' },
   { id: 'back', key: 'Escape', label: 'esc', when: 'free', help: 'back to Overview (in a tab)' },
   { id: 'help', key: '?', when: 'free', help: 'this list' },
+  // the task modal; two keys per move share one action in the page (modalPrev / modalNext)
+  { id: 'modalClose', key: 'Escape', label: 'esc', when: 'modal', help: 'close the task' },
+  { id: 'modalPrev', key: 'ArrowLeft', label: '←', when: 'modal', help: 'previous task' },
+  { id: 'modalPrevK', key: 'k', when: 'modal', help: 'previous task' },
+  { id: 'modalNext', key: 'ArrowRight', label: '→', when: 'modal', help: 'next task' },
+  { id: 'modalNextJ', key: 'j', when: 'modal', help: 'next task' },
 ];
 
 // keys a widget handles itself, shown in the help after the global ones
@@ -46,10 +53,10 @@ function keyOk(b, e) {
   if (/^[a-z]$/.test(b.key)) return (b.mod ? (e.key || '').toLowerCase() === b.key && !e.shiftKey : e.key === b.key) ? {} : null;
   return e.key === b.key ? {} : null;
 }
-const whenOk = (when, ctx) => when === 'always' || (!ctx.typing && !ctx.paletteOpen
-  && (when === 'free' || (!ctx.inTab && (when === 'overview' || (when === 'decision' && ctx.inDecision)))));
+const whenOk = (when, ctx) => when === 'always' || (!ctx.typing && !ctx.paletteOpen && (when === 'modal' ? !!ctx.modalOpen : !ctx.modalOpen)
+  && (when === 'free' || when === 'modal' || (!ctx.inTab && (when === 'overview' || (when === 'decision' && ctx.inDecision)))));
 
-// event + context → { id, arg, handledBy } of the binding it fires, or null. ctx: { mac, typing, paletteOpen, inTab, inDecision }
+// event + context → { id, arg, handledBy } of the binding it fires, or null. ctx: { mac, typing, paletteOpen, inTab, inDecision, modalOpen }
 export function matchKey(e, ctx, map = KEYMAP) {
   for (const b of map) {
     if (!modsOk(b, e, ctx.mac)) continue;
@@ -74,8 +81,10 @@ export const helpRows = (mac, map = KEYMAP) => [...map.map((b) => [[keyLabel(b, 
 export function conflicts(map = KEYMAP) {
   const out = [];
   const sig = (b) => `${b.mod || ''}+${b.code instanceof RegExp ? b.code.source : b.code || b.key.toLowerCase()}`;
-  const overlap = (a, b) => a === 'always' || b === 'always' || a === b || a === 'free' || b === 'free'
-    || (a === 'overview' && b === 'decision') || (a === 'decision' && b === 'overview');
+  // the modal context excludes every other one but 'always' (whenOk), so it only meets 'always' and itself
+  const overlap = (a, b) => (a === 'modal' || b === 'modal' ? a === b || a === 'always' || b === 'always'
+    : a === 'always' || b === 'always' || a === b || a === 'free' || b === 'free'
+    || (a === 'overview' && b === 'decision') || (a === 'decision' && b === 'overview'));
   for (let i = 0; i < map.length; i++) for (let j = i + 1; j < map.length; j++) {
     const a = map[i], b = map[j];
     if (sig(a) === sig(b) && overlap(a.when, b.when)) out.push([a.id, b.id]);
