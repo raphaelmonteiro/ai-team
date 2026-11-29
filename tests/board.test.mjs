@@ -269,6 +269,8 @@ try {
   // one rule: commitTasks reads the same scan
   const md = '- [x] 1.1 a\n<!-- commits: abc1234 -->\n- [x] 1.2 b\n\n<!-- commits: def5678 -->\n';
   assert.deepEqual([...commitTasks(md)], [['abc1234', '1.1']]);
+  // a commits marker under a task without an id belongs to that task: ignored, never given to the previous task with an id
+  assert.deepEqual([...commitTasks('- [x] 1.1 a\n- [x] no id here\n<!-- commits: abc1234 -->\n')], [], 'a marker under an id-less task is ignored');
 }
 
 console.log('✓ board: board ok');

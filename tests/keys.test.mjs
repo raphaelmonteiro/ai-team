@@ -77,8 +77,11 @@ assert.equal(keyLabel(KEYMAP.find((b) => b.id === 'tab'), true), 'alt 1…9');
 // the activate one (Enter / Space on focusable rows)
 const page = fs.readFileSync(new URL('../dashboard/index.html', import.meta.url), 'utf8');
 const actions = page.slice(page.indexOf('const KEY_ACTIONS = {'), page.indexOf('};', page.indexOf('const KEY_ACTIONS = {')));
-// the modal's actions are wired with the dialog (when the page has one)
-const hasModal = page.includes('id="taskdlg"');
-for (const b of KEYMAP.filter((x) => !x.handledBy && (hasModal || x.when !== 'modal'))) assert.match(actions, new RegExp(`\\b${b.id}: `), `an action for ${b.id}`);
+for (const b of KEYMAP.filter((x) => !x.handledBy)) assert.match(actions, new RegExp(`\\b${b.id}: `), `an action for ${b.id}`);
 assert.equal((page.match(/document\.addEventListener\('keydown'/g) || []).length, 2, 'the dispatcher and activate, nothing else on document');
+// the one keydown listener on window (the palette key closes the modal first) is a capture one and goes through the keymap
+const winL = page.split('\n').filter((l) => /(^|[^.\w])addEventListener\('keydown'/.test(l));
+assert.equal(winL.length, 1, 'exactly one keydown listener on window');
+assert.ok(/\}, true\);\s*$/.test(winL[0]) && winL[0].includes('matchKey('), 'the window listener is a capture one and goes through matchKey');
+
 console.log('✓ keys ok');
