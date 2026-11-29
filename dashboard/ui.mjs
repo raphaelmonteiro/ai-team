@@ -219,17 +219,23 @@ export function baseCommands(pages = { Overview: './', Team: 'team' }) {
   return [...go, ...th, { group: 'Theme', label: `${getCrt() ? 'Turn off' : 'Turn on'} CRT effects`, hint: 'scanlines and glow', run: () => setCrt(!getCrt()) }, ...walker];
 }
 
+// the palette closed without running anything: the element that had the focus gets it back; one the page rebuilt
+// meanwhile (no longer connected) is never the target: refocus(thatElement) finds its replacement. true when the focus was given
+export function giveFocusBack(opener, refocus) {
+  if (opener && opener.isConnected) { opener.focus(); return true; }
+  return !!(refocus && refocus(opener));
+}
 // Command palette: ⌘K / Ctrl+K toggles it, ↑↓ select, Enter runs, Esc closes and gives the focus back.
 // commands() is called on every open and every keystroke, so it always reflects the current state.
 // opts.ownsKey: () => false hands ⌘K to someone else (the hub forwards it to the project page in its frame)
-export function mountPalette(commands, { ownsKey = () => true } = {}) {
+export function mountPalette(commands, { ownsKey = () => true, refocus = null } = {}) {
   const el = document.createElement('div');
   el.className = 'pal'; el.hidden = true;
   el.innerHTML = '<div class="box" role="dialog" aria-modal="true" aria-label="Command palette"></div>';
   document.body.appendChild(el);
   const box = el.firstElementChild;
   let sel = 0, list = [], opener = null, mode = 'cmd';
-  const close = () => { if (el.hidden) return; el.hidden = true; if (opener && opener.isConnected) opener.focus(); opener = null; };
+  const close = () => { if (el.hidden) return; el.hidden = true; giveFocusBack(opener, refocus); opener = null; };
   const draw = () => {
     const q = box.querySelector('input').value;
     list = rankCommands(commands(), q);

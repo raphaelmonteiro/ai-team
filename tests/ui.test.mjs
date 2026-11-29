@@ -3,7 +3,7 @@
 //   node tests/ui.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { matchScore, rankCommands, parseHash, hashFor, THEMES, typing, KEYS, WALKER_COLORS, getWalker, walkerHtml, baseCommands } from '../dashboard/ui.mjs';
+import { giveFocusBack, mountPalette, matchScore, rankCommands, parseHash, hashFor, THEMES, typing, KEYS, WALKER_COLORS, getWalker, walkerHtml, baseCommands } from '../dashboard/ui.mjs';
 import { sprite, symbol, favicon, faviconUrl } from '../scripts/mascot.mjs';
 
 // matchScore: substring by position, then a subsequence; -1 when it does not match
@@ -114,4 +114,26 @@ for (const page of ['index.html', 'hub.html']) {
 assert.match(pageCss, /class="steps" role="tablist"/); assert.match(pageCss, /function goStep\(card, i\)/);
 assert.match(pageCss, /data-nav="next"/); assert.match(pageCss, /<pre class="pv">/);
 for (const mod of ['ui.mjs', 'shell.mjs', 'feed.mjs', 'views.mjs', 'mobile.mjs']) assert.doesNotMatch(fs.readFileSync(new URL(`../dashboard/${mod}`, import.meta.url), 'utf8'), /(?:fetch\(|import\(|from\s|src=|href=|url\()\s*['"`]?https?:\/\/(?!localhost)/i, `${mod}: no outside requests (a URL in help text is fine; loading one is not)`);
+// the palette gives the focus back to the element it remembered; one that was rebuilt meanwhile is never the target
+{ const el = (connected) => ({ isConnected: connected, got: 0, focus() { this.got++; } });
+  const here = el(true), gone = el(false), found = [];
+  assert.equal(giveFocusBack(here, () => found.push(1)), true); assert.equal(here.got, 1); assert.deepEqual(found, [], 'still there: focused, refocus not asked');
+  assert.equal(giveFocusBack(gone, (o) => { found.push(o); return true; }), true); assert.equal(gone.got, 0, 'disconnected: never focused'); assert.deepEqual(found, [gone], 'refocus gets the stale element, to find its replacement');
+  assert.equal(giveFocusBack(gone, () => false), false); assert.equal(giveFocusBack(gone, null), false); assert.equal(giveFocusBack(null, null), false, 'nothing to give it to, no refocus: false');
+  // through mountPalette: Esc with an opener that was rebuilt while the palette was open
+  const real = { document: globalThis.document };
+  const node = () => { const n = { hidden: false, children: [], listeners: {}, _html: '', value: '', focus() { n.focused = true; }, setAttribute() {}, scrollIntoView() {}, addEventListener(t, f) { (n.listeners[t] = n.listeners[t] || []).push(f); },
+    appendChild() {}, querySelector: () => node(), get firstElementChild() { return n.box || (n.box = node()); }, set innerHTML(v) { n._html = v; }, get innerHTML() { return n._html; } }; return n; };
+  const opener = el(true), docs = { activeElement: opener, body: node(), createElement: node, listeners: [], addEventListener(t, f) { docs.listeners.push(f); } };
+  globalThis.document = docs;
+  try {
+    const asked = []; let pal;
+    pal = mountPalette(() => [], { refocus: (o) => { asked.push(o); return true; } });
+    pal.open(); assert.equal(pal.isOpen(), true);
+    opener.isConnected = false;   // the refresh rebuilt it
+    pal.close(); assert.equal(pal.isOpen(), false); assert.equal(opener.got, 0); assert.deepEqual(asked, [opener], 'closing without choosing: refocus asked for the rebuilt opener');
+    opener.isConnected = true; docs.activeElement = opener; pal.open(); pal.close(); assert.equal(opener.got, 1, 'an opener still there keeps getting the focus itself'); assert.equal(asked.length, 1);
+  } finally { if (real.document === undefined) delete globalThis.document; else globalThis.document = real.document; }
+}
+assert.match(fs.readFileSync(new URL('../dashboard/index.html', import.meta.url), 'utf8'), /\{ refocus: refocusRemembered \}\);/, 'the project page tells the palette where the focus goes when its opener was rebuilt');
 console.log('✓ ui helpers ok');
