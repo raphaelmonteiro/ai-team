@@ -50,14 +50,17 @@ export async function getJson(url) {
 // Markdown → HTML, the subset the change artifacts use (headings, lists, fenced code, tables, quotes, bold,
 // italics, inline code, links). Everything is escaped first. Headings get an id (slug); a line or heading that
 // starts with D-<n>, R<k>, PV-<n>, B<n>, L-<n> or DT-<n> gets id "<kind>-<n>" (lowercase) so a link can jump to it.
+// one line of inline markdown (code, bold, italics, links), escaped first; mdToHtml's inline pass, also used alone
+// where a block rule (a heading, a quote) must not apply, like the task line of the task modal
+export const mdInline = (s) => esc(s)
+  .replace(/`([^`]+)`/g, '<code>$1</code>')
+  .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+  .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
+  .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|#[^)\s]+|[\w./-]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
 export function mdToHtml(src) {
   const lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
   const out = [];
-  const inline = (s) => esc(s)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|#[^)\s]+|[\w./-]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const inline = mdInline;
   const slug = (s) => s.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
   const markId = (s) => { const m = /^\s*(?:[-*]\s+)?(?:\*\*)?(D|R|PV|B|L|DT)-?(\d+)\b/i.exec(s); return m ? ` id="${m[1].toLowerCase()}-${m[2]}"` : ''; };
   let i = 0;

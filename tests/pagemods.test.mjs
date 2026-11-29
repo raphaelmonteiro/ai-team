@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { boardTable, sortChanges, sessionsNowHtml, recentHtml, cardHtml, changeDetail } from '../dashboard/overview.mjs';
 import { setOpen, clearOpen } from '../dashboard/uistate.mjs';
-import { runsTable, tasksHtml, timeHtml, overviewHtml, chatHtml, stepsLine } from '../dashboard/changetab.mjs';
+import { runsTable, tasksHtml, timeHtml, overviewHtml, chatHtml, stepsLine, taskModalHtml } from '../dashboard/changetab.mjs';
 import { silentTxt, testsBadge, waitHtml, changeLabel } from '../dashboard/render.mjs';
 
 const tok = { fresh: 10, cached: 20 };
@@ -45,4 +45,150 @@ assert.match(stepsLine(ch('add-x')), /Build/);
 assert.match(testsBadge({ ok: true, passed: 3 }), /3 passed/);
 assert.match(waitHtml({ text: 'waiting for builder', rule: 'r', source: 'inferred' }), /waiting for builder/);
 assert.equal(changeLabel('adhoc:x'), 'ad-hoc · x'); assert.equal(changeLabel(null), '—');
+// ---- the task modal (taskModalHtml): pure HTML from the task's detail model, one case per scenario the HTML decides
+{ const M = 60000, T0 = 9_000_000, m = (min) => T0 + min * M, AT = m(500);
+  const T = (id, o = {}) => ({ id, done: false, section: 'Frontend', deps: { ids: [], unknown: false }, outside: [], text: id ? `${id} text of ${id}` : 'no id text', detail: '', detailCut: false, commits: [], ...o });
+  const R = (id, agent, o = {}) => ({ id, agent, flow: 'build', start: m(0), end: m(10), durationMs: 10 * M, taskIds: [], usd: null, tokenSplit: { fresh: 0, cached: 0 }, description: `round ${id}`, status: 'finished', ...o });
+  const C = (o = {}) => ({ id: 'add-x', taskList: [T('2.3')], runs: [], taskMarks: [], findings: [], ...o });
+  const html = (c, key, o = {}) => taskModalHtml(c, key, { at: AT, ...o });
+  const heads = (h) => [...h.matchAll(/<h3>([^<]+)</g)].map((x) => x[1]);
+  const count = (h, re) => (h.match(re) || []).length;
+
+  // header: kind, id (the dialog's label), section, column, "n of N", the controls with stable data-fk
+  { const c = C({ taskList: [T('2.1'), T('2.2'), T('2.3'), T('2.4')] });
+    const h = html(c, '2.3');
+    assert.match(h, /<h2 class="tm-title" id="taskdlg-title">Task <b>2\.3<\/b><\/h2>/, 'the title the dialog is labelled by');
+    assert.match(h, /class="kind k-front"/); assert.match(h, /Frontend/); assert.match(h, /3 of 4/);
+    assert.match(h, /data-fk="prev" data-task-go="2\.2"/); assert.match(h, /data-fk="next" data-task-go="2\.4"/);
+    assert.match(h, /data-fk="close" data-task-close/); assert.match(h, /data-fk="copytext"/);
+    assert.doesNotMatch(h, /disabled/, 'a middle task: nothing disabled');
+    assert.ok([...h.matchAll(/<button\b[^>]*>/g)].every((x) => /data-fk="/.test(x[0])), 'every button has a data-fk');
+    assert.match(h, /esc close · ← → or K J previous \/ next/, 'the keys, in the footer');
+    // first and last: the button is disabled and carries no target
+    assert.match(html(c, '2.1'), /<button type="button" class="tm-btn" data-fk="prev" disabled/);
+    const last = html(c, '2.4'); assert.match(last, /data-fk="next" disabled/); assert.doesNotMatch(last, /data-fk="next"[^>]*data-task-go/); assert.match(last, /4 of 4/); }
+
+  // state: Doing (who, the verb, a live clock), Test with red tests, blocked, queued, ticked
+  { const c = C({ runs: [R('b1', 'builder', { active: true, start: m(400), end: undefined, taskIds: ['2.3'] })] });
+    const h = html(c, '2.3');
+    assert.match(h, /tm-col doing/); assert.match(h, /Doing/); assert.ok(h.includes(`● builder implementing · <span data-since="${m(400)}"></span>`), 'who, the verb and the live clock'); }
+  { const c = C({ runs: [R('b1', 'builder', { taskIds: ['2.3'], tests: { ok: false, failed: 2, parts: [] } })] });
+    const h = html(c, '2.3'); assert.match(h, /Test/); assert.match(h, /tests ✗ 2 failed/); assert.match(h, /tm-col test bad/); }
+  { const c = C({ taskList: [T('2.3'), T('2.4', { deps: { ids: ['2.3'] } })] });
+    const h = html(c, '2.4'); assert.match(h, /To do/); assert.match(h, /waits for 2\.3/); }
+  { const c = C({ taskList: [T('2.3', { done: true })] }); assert.match(html(c, '2.3'), /Done[\s\S]*✓ ticked/); }
+  { const c = C({ taskList: [T('2.3')], runs: [R('r', 'builder', { active: true, start: m(1), end: undefined, taskIds: ['2.3'] })], taskMarks: [{ ts: m(2), action: 'start', tasks: ['2.1'], agent: 'builder' }] });
+    assert.match(html(c, '2.3'), /next in builder&#39;s round|next in builder's round/, 'cited by the round that marks, not started'); }
+
+  // no id: the text and the warning; the key is the position
+  { const c = C({ taskList: [T('1.1'), T('1.2'), T('1.3'), T('1.4'), T(null, { text: 'revisar textos' })] });
+    const h = html(c, '#5');
+    assert.match(h, /Task <b>#5<\/b>/); assert.match(h, /revisar textos/); assert.match(h, /has no id, so rounds, marks and findings cannot cite it/);
+    assert.doesNotMatch(html(c, '1.1'), /has no id/); }
+
+  // the text: inline markdown, the continuation as a list, no id repeated, no block markdown from the line
+  { const c = C({ taskList: [T('2.3', { text: '2.3 Call `parseTasks()` and **keep** it', detail: 'Rule: no cut.\n- case A\n- case B' })] });
+    const h = html(c, '2.3');
+    assert.match(h, /<code>parseTasks\(\)<\/code>/); assert.match(h, /<b>keep<\/b>/); assert.match(h, /<ul><li>case A<\/li><li>case B<\/li><\/ul>/);
+    assert.match(h, /<p class="tm-line">Call /, 'the line without its id');
+    const blocks = html(C({ taskList: [T('2.3', { text: '2.3 # not a heading', detail: '# also not\n> nor a quote\n| a | b |\n```\n---' })] }), '2.3');
+    assert.doesNotMatch(blocks, /<h1|<blockquote|<table|<pre|<hr/, 'only inline markdown and lists');
+    assert.match(blocks, /not a heading/); assert.match(blocks, /also not/); }
+
+  // HTML in the text is escaped, never an element
+  { const c = C({ taskList: [T('2.3', { text: '2.3 <img src=x onerror=alert(1)> & "q"', detail: '<script>x()</script>\n- <b onclick=1>x</b>', commits: ['<s>a1b2c3d'], deps: { ids: [] }, outside: ['<i>other</i>'] })],
+      runs: [R('a', 'build<er>', { taskIds: ['2.3'], description: '<img src=y onerror=1>' })], findings: [{ id: 'R1', task: '2.3', status: 'open', severity: 'blocking', file: '<f>.mjs', line: '1', category: 'c', round: 1, problem: '<script>p()</script>', fix: '' }] });
+    const h = html(c, '2.3');
+    assert.match(h, /&lt;img src=x onerror=alert\(1\)&gt;/); assert.match(h, /&lt;script&gt;x\(\)&lt;\/script&gt;/); assert.match(h, /&amp; &quot;q&quot;/);
+    assert.doesNotMatch(h, /<img|<script|<s>|<i>|<b onclick|<f>/, 'no element comes from the text, a commit, a dependency, a round or a finding');
+    assert.match(html(C({ taskList: [T('2.3', { text: '2.3 <img src=x onerror=alert(1)>' })] }), '2.3', { at: AT }), /&lt;img/); }
+
+  // a long continuation: the notice and the link to tasks.md
+  { const h = html(C({ taskList: [T('2.3', { detail: 'x'.repeat(100), detailCut: true })] }), '2.3');
+    assert.match(h, /the rest is in tasks\.md/); assert.match(h, /<a href="changes\/add-x\/tasks\.md" data-file="tasks\.md"/);
+    assert.doesNotMatch(html(C(), '2.3'), /the rest is in tasks\.md/, 'no cut: no notice'); }
+
+  // dependencies: done or not, buttons that go to the task; outside the change as text; needed by
+  { const c = C({ taskList: [T('2.1', { done: true }), T('2.3'), T('2.4', { deps: { ids: ['2.1', '2.3', '8.8'], unknown: true }, outside: ['other-change'] }), T('2.5', { deps: { ids: ['2.4'] } })] });
+    const h = html(c, '2.4');
+    assert.deepEqual(heads(h).filter((x) => /Depends|Needed/.test(x)), ['Depends on', 'Needed by']);
+    assert.match(h, /<button type="button" class="tm-dep done" data-fk="dep:2\.1" data-task-go="2\.1"><span class="g">✓<\/span>2\.1<span class="sub">done/);
+    assert.match(h, /<button type="button" class="tm-dep" data-fk="dep:2\.3" data-task-go="2\.3"><span class="g">○<\/span>2\.3<span class="sub">not done/);
+    assert.match(h, /<button[^>]*data-fk="by:2\.5" data-task-go="2\.5"/, 'needed by 2.5');
+    assert.match(h, /<span class="tm-dep out" title="not a task of this change"><span class="g">⊘<\/span>other-change<span class="sub">outside this change/);
+    assert.match(h, /<span class="tm-dep out"[^>]*><span class="g">⊘<\/span>8\.8/, 'a task id that is not in this change is text too');
+    assert.doesNotMatch(h, /data-task-go="(other-change|8\.8)"/, 'no button for what is not a task here');
+    assert.doesNotMatch(html(c, '2.5'), /Needed by/); assert.doesNotMatch(html(c, '2.1'), /Depends on/); }
+
+  // time: measured by stage; own and shared without marks, shared whole; first start and last end or running
+  { const mk = (min, action, agent) => ({ ts: m(min), action, tasks: ['2.3'], agent });
+    const c = C({ runs: [R('b1', 'builder', { end: m(60), taskIds: ['2.3'] }), R('r1', 'reviewer', { flow: 'review', start: m(70), end: m(90), taskIds: ['2.3'] })],
+      taskMarks: [mk(0, 'start', 'builder'), mk(40, 'done', 'builder'), mk(70, 'start', 'reviewer'), mk(80, 'done', 'reviewer')] });
+    const h = html(c, '2.3');
+    assert.match(h, /<b>50min 00s<\/b> measured/); assert.match(h, /development 40min 00s · review 10min 00s/);
+    assert.match(h, /first start [^·]+ · last end/); assert.doesNotMatch(h, /running now/);
+    assert.match(h, /<b>builder<\/b> <span class="sub">1 round · 40min 00s measured/); assert.match(h, /<b>reviewer<\/b> <span class="sub">1 round · 10min 00s measured/); }
+  { const c = C({ taskList: [T('2.3'), T('2.4')], runs: [R('a', 'builder', { durationMs: 20 * M, taskIds: ['2.3'] }), R('b', 'builder', { start: m(30), end: m(60), durationMs: 30 * M, taskIds: ['2.3', '2.4'] })] });
+    const h = html(c, '2.3');
+    assert.match(h, /<b>20min 00s<\/b> own · <b>30min 00s<\/b> shared <span class="sub">\(1 round with other tasks, shown whole\)/); assert.doesNotMatch(h, /measured from/);
+    assert.match(h, /shared with 1 task/, 'the shared round says with how many'); }
+  { const c = C({ runs: [R('a', 'builder', { start: m(0), end: undefined, active: true, taskIds: ['2.3'] })] });
+    assert.match(html(c, '2.3'), /<span class="ok">running now<\/span>/); }
+
+  // nothing cites the task: one line, no empty sections
+  { const h = html(C({ taskList: [T('2.6')] }), '2.6');
+    assert.equal(count(h, /No round cites this task yet\./g), 1);
+    assert.deepEqual(heads(h).filter((x) => /Time|Agents|Cost|Rounds/.test(x)), [], 'no time, agents, cost or rounds sections'); }
+
+  // cost: own and shared apart (shared whole), no invented split; a round without a price is counted apart
+  { const c = C({ taskList: [T('2.3'), T('2.4')], runs: [R('a', 'builder', { taskIds: ['2.3'], usd: 0.4, tokenSplit: { fresh: 100, cached: 1000 } }), R('b', 'builder', { start: m(20), end: m(30), taskIds: ['2.3', '2.4'], usd: 1, tokenSplit: { fresh: 50, cached: 500 } })] });
+    const h = html(c, '2.3');
+    assert.match(h, /<span class="lbl">own<\/span><b>\$0\.40<\/b> · 100 fresh · 1\.0k cache read/);
+    assert.match(h, /<span class="lbl">shared<\/span><b>\$1\.00<\/b> <span class="sub">shown whole<\/span>/);
+    assert.doesNotMatch(h, /\$0\.90|\$0\.50|\$0\.7/, 'nothing divided'); }
+  { const c = C({ runs: [R('a', 'builder', { taskIds: ['2.3'], usd: 0.4, tokenSplit: { fresh: 10, cached: 100 } }), R('b', 'builder', { start: m(20), end: m(30), taskIds: ['2.3'], usd: null, tokenSplit: { fresh: 5, cached: 50 } })] });
+    const h = html(c, '2.3'); assert.match(h, /<b>\$0\.40<\/b>[^]*15 fresh · 150 cache read[^]*1 round without a price/); }
+  { const c = C({ runs: [R('a', 'builder', { taskIds: ['2.3'], usd: null })] });
+    assert.deepEqual(heads(html(c, '2.3')).filter((x) => /Cost/.test(x)), [], 'no known value: no section');
+    assert.deepEqual(heads(html(C({ runs: [R('a', 'builder', { taskIds: ['2.3'], usd: null, tokenSplit: { fresh: 5, cached: 0 } }), R('b', 'builder', { taskIds: ['2.3'], usd: null })] }), '2.3')).filter((x) => /Cost/.test(x)).length, 1);
+    assert.match(html(C({ runs: [R('a', 'builder', { taskIds: ['2.3'], usd: null, tokenSplit: { fresh: 5, cached: 0 } }), R('b', 'builder', { taskIds: ['2.3'], usd: null })] }), '2.3'), /2 rounds without a price/); }
+
+  // rounds: oldest first, with the result; all of them, counted in the title; findings open first; commits
+  { const c = C({ runs: [R('c', 'reviewer', { start: m(300), end: m(310), flow: 'review', taskIds: ['2.3'], tests: { ok: false, failed: 1 } }), R('a', 'builder', { start: m(0), end: m(10), taskIds: ['2.3'] }), R('b', 'builder', { start: m(100), end: m(110), taskIds: ['2.3'], tests: { ok: true, passed: 4 } })] });
+    const h = html(c, '2.3');
+    assert.deepEqual([...h.matchAll(/<div class="tm-r">[\s\S]*?<b>(\w+)<\/b><span class="d">round (\w)/g)].map((x) => x[2]), ['a', 'b', 'c'], 'oldest to newest');
+    assert.match(h, /round c<\/span>[^]*tests ✗ 1 failed/, 'the last one shows the red badge'); assert.match(h, /tests ✓ 4 passed/);
+    assert.deepEqual(heads(h).filter((x) => /Rounds/.test(x)), ['Rounds']); assert.match(h, /<h3>Rounds<span class="n">3<\/span>/); }
+  { const runs = Array.from({ length: 40 }, (_, i) => R(`r${i}`, 'builder', { start: m(i * 12), end: m(i * 12 + 10), taskIds: ['2.3'] }));
+    const h = html(C({ runs }), '2.3'); assert.equal(count(h, /<div class="tm-r">/g), 40, 'every round is listed'); assert.match(h, /<h3>Rounds<span class="n">40<\/span>/); }
+  { const f = (id, status, o = {}) => ({ id, task: '2.3', status, severity: 'blocking', file: 'a.mjs', line: '3', category: 'bug', round: 1, problem: 'p', fix: 'f', ...o });
+    const h = html(C({ findings: [f('R2', 'applied'), f('R5', 'open')] }), '2.3');
+    assert.ok(h.indexOf('<b>R5</b>') > 0 && h.indexOf('<b>R5</b>') < h.indexOf('<b>R2</b>'), 'R5 (open) before R2 (fixed)'); assert.match(h, /<h3>Review findings<span class="n">2<\/span>/);
+    assert.doesNotMatch(html(C(), '2.3'), /Review findings/, 'no findings, no section'); }
+  { const h = html(C({ taskList: [T('2.2', { done: true, commits: ['bbb2222', 'eee5555'] })] }), '2.2');
+    assert.match(h, /<h3>Commits<span class="n">2<\/span>/); assert.match(h, /<code>bbb2222<\/code><button type="button" class="lnk" data-fk="copy:bbb2222" data-copy="bbb2222"/);
+    assert.match(h, /<button type="button" class="lnk" data-fk="diff" data-view-go="diff">open Diff<\/button>/);
+    assert.doesNotMatch(html(C(), '2.3'), /open Diff/, 'no commits, no link'); }
+
+  // copy the task: the id, the text and the continuation
+  { const h = html(C({ taskList: [T('2.3', { text: '2.3 Do it', detail: 'more\n- a' })] }), '2.3');
+    assert.match(h, /data-fk="copytext" data-copy="2\.3 Do it\nmore\n- a"/);
+    assert.match(html(C({ taskList: [T('2.3', { text: 'Do it' })] }), '2.3'), /data-copy="2\.3 Do it"/, 'the id is added when the text does not start with it'); }
+
+  // removed from tasks.md (or another task took the position): the notice, close enabled, prev and next disabled
+  { const h = html(C({ taskList: [T('2.1')] }), '2.3');
+    assert.match(h, /This task is no longer in tasks\.md\./); assert.match(h, /data-fk="close" data-task-close/);
+    assert.match(h, /data-fk="prev" disabled/); assert.match(h, /data-fk="next" disabled/); assert.match(h, /id="taskdlg-title">Task <b>2\.3/);
+    const c = C({ taskList: [T('1.1'), T(null, { text: 'another task now' })] });
+    assert.match(html(c, '#2', { seenText: 'revisar textos' }), /no longer in tasks\.md/, 'a position taken by another task is removed');
+    assert.match(html(c, '#2', { seenText: 'another task now' }), /another task now/);
+    assert.match(html({}, '2.3'), /no longer in tasks\.md/, 'a change with no state at all'); }
+
+  // pure: the same state gives the same HTML whatever the clocks say
+  { const c = C({ runs: [R('b1', 'builder', { active: true, start: m(400), end: undefined, taskIds: ['2.3'] }), R('a', 'builder', { taskIds: ['2.3'], usd: 1 })], taskMarks: [{ ts: m(401), action: 'start', tasks: ['2.3'], agent: 'builder' }] });
+    const real = Date.now; let out = [];
+    try { for (const t of [m(500), m(500) + 7000, m(500) + 59000]) { Date.now = () => t; out.push(taskModalHtml(c, '2.3')); } } finally { Date.now = real; }
+    assert.equal(out[0], out[1], 'seconds later: the same HTML'); assert.equal(out[0], out[2], 'under a minute later: the same HTML'); }
+}
+
 console.log('✓ page modules ok');
