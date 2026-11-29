@@ -220,4 +220,13 @@ assert.equal(changeLabel('adhoc:x'), 'ad-hoc · x'); assert.equal(changeLabel(nu
   assert.match(ov, /<button type="button" class="ov-t todo" data-task="#3" aria-haspopup="dialog" aria-label="Open task #3">/);
   assert.doesNotMatch(ov, /<div class="ov-t (todo|doing|test|done)/, 'no row is a div any more'); assert.doesNotMatch(ov, /class="x" title=/); assert.match(ov, /unnumbered &lt;b&gt;x&lt;\/b&gt;/); }
 
+// the page's skeleton: a labelled modal <dialog> outside the re-rendered tab, and the old .kdet panel is gone
+{ const page = (await import('node:fs')).readFileSync(new URL('../dashboard/index.html', import.meta.url), 'utf8');
+  const dlg = page.match(/<dialog id="taskdlg"[^>]*>/);
+  assert.ok(dlg, 'a <dialog id="taskdlg"> in the skeleton');
+  assert.match(dlg[0], /aria-modal="true"/); assert.match(dlg[0], /aria-labelledby="taskdlg-title"/);
+  assert.ok(taskModalHtml(ch('add-x'), '#1').includes('id="taskdlg-title"'), 'the builder emits the id the dialog is labelled by');
+  assert.ok(page.indexOf('<dialog id="taskdlg"') > page.indexOf('id="dbody"'), 'after the tab body: never inside the re-rendered #dbody');
+  assert.doesNotMatch(page, /kdet/, 'no .kdet CSS or markup left'); }
+
 console.log('✓ page modules ok');
