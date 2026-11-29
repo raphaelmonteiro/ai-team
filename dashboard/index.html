@@ -1768,7 +1768,9 @@ function renderTab(keep) {
 // ---- the task modal: a native <dialog> (#taskdlg) outside #dbody, so the periodic re-render of the tab never touches
 // it. The open task is the tab's state (drawer.taskSel = its key, taskText = the text seen on open so a positional key
 // can tell another task took its place, taskFrom = the card or row that opened it, for the focus on close). The HTML
-// comes from taskModalHtml and is swapped only when it changed, with the scroll and the focused control put back.
+// is built in parts (taskModalParts); when the HTML changed, diffParts says which parts differ and patchTaskModal swaps
+// only those (the others keep their DOM nodes, so a selection, the scroll and the focus in them survive), and a new
+// task, a new frame or a first open writes the whole document. The scroll and the focused control (data-fk) are put back.
 let tmHtml = '', tmParts = null, tmKey = null, tmDownOnBackdrop = false, tmUpOnBackdrop = false;
 const taskOpen = () => $('#taskdlg').open;
 const cardOf = (c, key) => taskBoard(c).cards.find((k) => k.key === key) || null;
