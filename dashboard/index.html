@@ -456,7 +456,8 @@
   .tm-col .g.doing, .tm-col .g.done { color: var(--ok); } .tm-col .g.test { color: var(--warn); } .tm-col.bad .g { color: var(--bad); }
   .tm-state { min-width: 0; overflow-wrap: anywhere; } .tm .ok { color: var(--ok); } .tm .warn { color: var(--warn); } .tm .bad { color: var(--bad); }
   .tm-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 18px 16px; }
-  .tm-body:focus { outline: none; }
+  /* the scrollable body gets the focus by script (on open, to announce the dialog and let the keys scroll): a container is not a control, no ring */
+  #taskdlg .tm-body:focus, #taskdlg .tm-body:focus-visible { outline: none; }
   .tm-sec { padding: 12px 0 2px; min-width: 0; } .tm-sec + .tm-sec { margin-top: 10px; border-top: 1px solid var(--line); }
   .tm-sec h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .tm-sec h3 .n { font: 500 11px var(--mono); letter-spacing: 0; color: var(--ink2); }
