@@ -1064,6 +1064,7 @@ function placeDecisions() {
 }
 function applyMobile() {
   isMob = mq.matches;
+  if (isMob) dropTask();
   if (isMob) document.documentElement.dataset.mobile = ''; else delete document.documentElement.dataset.mobile;
   lastMHtml = ''; placeDecisions(); renderMobile();
 }
@@ -1539,9 +1540,15 @@ function stash() {
   if (drawer) { const db = $('#dbody'); drawer.scroll = $('#drawer').scrollTop; drawer.rows = [...db.querySelectorAll('tr.run[aria-expanded="true"]')].map((tr) => tr.dataset.i); drawer.dets = [...db.querySelectorAll('details')].map((d) => d.open); }
   else overviewScroll = $('#scroller').scrollTop;
 }
+// leaving the tab (or the wide layout) with the modal open closes it and forgets the task: a hidden modal that comes back later surprises
+function dropTask() {
+  if (drawer) { drawer.taskSel = null; drawer.taskText = null; drawer.taskFrom = null; }
+  if ($('#taskdlg').open) $('#taskdlg').close();
+  tmHtml = ''; tmKey = null;
+}
 function activateTab(i, { focus = true, keepPlace = true } = {}) {
   if (keepPlace) stash();
-  hideHc();
+  dropTask(); hideHc();
   const t = i >= 0 ? tabs[i] || null : null;
   drawer = t; lastDrawerHtml = '';
   $('#scroller').hidden = !!t; $('#drawer').hidden = !t;
@@ -1749,11 +1756,13 @@ function renderTab(keep) {
     const scroll = keep ? dr.scrollTop : 0;
     const rows = keep ? new Set([...db.querySelectorAll('tr.run[aria-expanded="true"]')].map((tr) => tr.dataset.i)) : new Set();
     const dets = keep ? [...db.querySelectorAll('details')].map((d) => d.open) : [];
+    const ft = document.activeElement && db.contains(document.activeElement) ? document.activeElement.dataset.task : undefined;   // a card or Overview row in focus
     lastDrawerHtml = html; db.innerHTML = html;
+    if (ft != null) { const el = db.querySelector(`[data-task="${CSS.escape(ft)}"]`); if (el) el.focus({ preventScroll: true }); }
     db.querySelectorAll('tr.run').forEach((tr) => { if (rows.has(tr.dataset.i)) toggleRow(tr, true); });
     db.querySelectorAll('details').forEach((d, i) => { if (dets[i]) d.open = true; });
+    tick();   // the clocks first: they change the height, so the scroll is put back after them
     if (keep) dr.scrollTop = scroll; else hideHc();
-    tick();
   }
   renderTaskModal();
 }
@@ -1761,7 +1770,7 @@ function renderTab(keep) {
 // it. The open task is the tab's state (drawer.taskSel = its key, taskText = the text seen on open so a positional key
 // can tell another task took its place, taskFrom = the card or row that opened it, for the focus on close). The HTML
 // comes from taskModalHtml and is swapped only when it changed, with the scroll and the focused control put back.
-let tmHtml = '', tmKey = null, tmDownOnBackdrop = false;
+let tmHtml = '', tmKey = null, tmDownOnBackdrop = false, tmUpOnBackdrop = false;
 const taskOpen = () => $('#taskdlg').open;
 const cardOf = (c, key) => taskBoard(c).cards.find((k) => k.key === key) || null;
 function renderTaskModal() {
@@ -1775,12 +1784,12 @@ function renderTaskModal() {
     const scroll = same && old ? old.scrollTop : 0, ae = document.activeElement;
     const fk = !fresh && dlg.contains(ae) ? (ae.dataset && ae.dataset.fk) || '' : null;
     root.innerHTML = html; tmHtml = html; tmKey = drawer.taskSel;
+    tick();   // clocks first (they change the height), then the scroll
     const body = root.querySelector('.tm-body'); if (body) { body.tabIndex = -1; body.scrollTop = scroll; }
     if (fk !== null) {   // the focus was in the dialog: the same control if it is still there and enabled, else the body
       const el = fk ? root.querySelector(`[data-fk="${CSS.escape(fk)}"]`) : null;
       (el && !el.disabled ? el : body).focus({ preventScroll: true });
     }
-    tick();
   }
   if (fresh) { dlg.showModal(); const b = root.querySelector('.tm-body'); if (b) b.focus({ preventScroll: true }); }
 }
@@ -1791,40 +1800,57 @@ function focusOpener(...keys) {
   for (const k of keys) { const el = k != null && db.querySelector(`[data-task="${CSS.escape(k)}"]`); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); return; } }
   $('#drawer').focus({ preventScroll: true });
 }
+// the open task in the address (replaceState, like a tab switch): #change=<id>&task=<key>
+function syncTaskHash() {
+  if (!drawer || drawer.kind !== 'change') return;
+  const h = hashFor('change', drawer.id, drawer.taskSel);
+  if (location.hash !== h) { history.replaceState(null, '', h); tellHub(); }
+}
 function openTask(key) {
   if (!drawer || drawer.kind !== 'change' || isMob) return;
   const c = state.changes.find((x) => x.id === drawer.id), k = c && cardOf(c, key);
   if (!k || drawer.taskSel === key) return;   // a task that is not there: just the tab; the open one is not opened twice
   drawer.taskSel = key; drawer.taskText = k.text; drawer.taskFrom = key;
-  pinTab(drawer); renderTab(true);
+  pinTab(drawer); syncTaskHash(); renderTab(true);
 }
 function closeTask({ restore = true } = {}) {
   const d = drawer; if (!d) return;
   const from = d.taskFrom, was = d.taskSel;
   d.taskSel = null; d.taskText = null; d.taskFrom = null;
-  renderTaskModal(); renderTab(true);
+  syncTaskHash(); renderTaskModal(); renderTab(true);
   if (restore) focusOpener(from, was); else $('#drawer').focus({ preventScroll: true });
 }
 // previous / next by position (a key that is not there or an end: nothing happens, false)
 function taskStep(dir) {
   if (!taskOpen() || !drawer) return false;
   const c = state.changes.find((x) => x.id === drawer.id), d = c && taskDetail(c, drawer.taskSel, Date.now(), drawer.taskText);
-  const to = d && d.found ? (dir < 0 ? d.prev : d.next) : null, k = to && cardOf(c, to);
+  return goTask(d && d.found ? (dir < 0 ? d.prev : d.next) : null);
+}
+// move the open modal to another task of the change (prev / next / a dependency); the scroll goes back to the top
+function goTask(key) {
+  const c = drawer && state.changes.find((x) => x.id === drawer.id), k = key != null && c && cardOf(c, key);
   if (!k) return false;
-  drawer.taskSel = to; drawer.taskText = k.text; renderTab(true);
+  drawer.taskSel = key; drawer.taskText = k.text; syncTaskHash(); renderTab(true);
 }
 { const dlg = $('#taskdlg');
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeTask(); });   // the browser's own Esc: the same way out as the keymap
-  dlg.addEventListener('pointerdown', (e) => { tmDownOnBackdrop = e.target === dlg; });
-  dlg.addEventListener('click', (e) => { const on = e.target === dlg && tmDownOnBackdrop; tmDownOnBackdrop = false; if (on) closeTask(); });   // pressed and released on the backdrop
+  dlg.addEventListener('pointerdown', (e) => { tmDownOnBackdrop = e.target === dlg; tmUpOnBackdrop = false; });
+  dlg.addEventListener('pointerup', (e) => { tmUpOnBackdrop = e.target === dlg; });
+  // only a press AND a release on the backdrop close it: selecting text and letting go outside the box, or the reverse, does not
+  dlg.addEventListener('click', (e) => { const on = e.target === dlg && tmDownOnBackdrop && tmUpOnBackdrop; tmDownOnBackdrop = tmUpOnBackdrop = false; if (on) closeTask(); });
 }
 // deep link: #change=<id> / #agent=<name> opens that drawer (on load, after the first state, and on hashchange)
 let pendingHash = parseHash(location.hash);
 function openFromHash(h) {
   if (!h || !state) return;
   if (h.kind === 'team' || h.kind === 'settings' || (h.kind === 'change' ? state.changes.some((c) => c.id === h.id) : state.agents.some((a) => a.agent === h.id))) openDrawer(h.kind, h.id);
+  if (h.kind === 'change' && h.task && drawer && drawer.kind === 'change' && drawer.id === h.id) openTask(h.task);   // a task that is not there: just the tab
 }
-addEventListener('hashchange', () => { const h = parseHash(location.hash); if (h && !(drawer && drawer.kind === h.kind && drawer.id === h.id)) openFromHash(h); });
+addEventListener('hashchange', () => {
+  const h = parseHash(location.hash); if (!h) return;
+  if (!(drawer && drawer.kind === h.kind && drawer.id === h.id)) return openFromHash(h);
+  if (h.kind === 'change' && (h.task || null) !== (drawer.taskSel != null ? drawer.taskSel : null)) { if (h.task) openTask(h.task); else closeTask({ restore: false }); }
+});
 $('#dlink').addEventListener('click', (e) => { if (drawer) copyText(location.href.split('#')[0] + hashFor(drawer.kind, drawer.id), e.currentTarget); });
 function toggleRow(tr, open) { const d = tr.nextElementSibling; d.hidden = open === undefined ? !d.hidden : !open; tr.setAttribute('aria-expanded', String(!d.hidden)); }
 function closeDrawer() { if (drawer) closeTab(tabs.indexOf(drawer)); }
@@ -1835,6 +1861,8 @@ function activate(e) {
   if (e.type === 'keydown') { if (e.key !== 'Enter' && e.key !== ' ') return; if (e.target.matches('input, textarea, button, a, summary, select')) return; }
   const t = e.target.closest ? e.target : null; if (!t) return;
   if (e.type === 'click' && t.closest('[data-task-close]')) { e.preventDefault(); return closeTask(); }
+  const tg = e.type === 'click' && t.closest('[data-task-go]');
+  if (tg) { e.preventDefault(); return goTask(tg.dataset.taskGo); }
   if (t.closest('button[data-seen]')) { e.preventDefault(); e.stopPropagation(); markSeen(projDir()); lastMainHtml = ''; render(); return; }
   const oc = t.closest('a[data-open-change]');
   if (oc && e.type === 'click') { e.preventDefault(); return openDrawer('change', oc.dataset.openChange); }
@@ -2291,7 +2319,7 @@ const palette = mountPalette(() => {
 });
 $('#palbtn').addEventListener('click', () => palette.open());
 // the hub forwards ⌘K pressed on its own header; the theme or CRT changed in another page of this browser
-addEventListener('message', (e) => { if (e.origin === location.origin && e.data === 'ai-team:palette') palette.open(); });
+addEventListener('message', (e) => { if (e.origin === location.origin && e.data === 'ai-team:palette') { if (taskOpen()) closeTask(); palette.open(); } });
 followTheme(() => { if (drawer && drawer.kind === 'settings') renderTab(true); lastMHtml = ''; renderMobile(); });
 addEventListener('hashchange', tellHub);
 
@@ -2327,6 +2355,9 @@ const KEY_ACTIONS = {
   modalPrev: () => taskStep(-1), modalPrevK: () => taskStep(-1),
   modalNext: () => taskStep(1), modalNextJ: () => taskStep(1),
 };
+// ⌘K under the modal: the palette would open inert behind it, so the modal closes first. A capture listener on the window runs
+// before the palette's own (on document); the key is still the keymap's ("palette"), this only reads it
+addEventListener('keydown', (e) => { if (taskOpen() && (matchKey(e, { mac, modalOpen: true }) || {}).id === 'palette') closeTask(); }, true);
 document.addEventListener('keydown', (e) => {
   const ae = document.activeElement;
   const hit = matchKey(e, { mac, typing: typing(e), paletteOpen: palette.isOpen(), modalOpen: taskOpen(), inTab: !!drawer, inDecision: !!(ae && ae.closest && ae.closest('.dec')) });

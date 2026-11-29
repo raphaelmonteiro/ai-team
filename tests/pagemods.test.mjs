@@ -227,6 +227,7 @@ assert.equal(changeLabel('adhoc:x'), 'ad-hoc · x'); assert.equal(changeLabel(nu
   assert.match(dlg[0], /aria-modal="true"/); assert.match(dlg[0], /aria-labelledby="taskdlg-title"/);
   assert.ok(taskModalHtml(ch('add-x'), '#1').includes('id="taskdlg-title"'), 'the builder emits the id the dialog is labelled by');
   assert.ok(page.indexOf('<dialog id="taskdlg"') > page.indexOf('id="dbody"'), 'after the tab body: never inside the re-rendered #dbody');
-  assert.doesNotMatch(page, /kdet/, 'no .kdet CSS or markup left'); }
+  assert.doesNotMatch(page, /kdet/, 'no .kdet CSS or markup left');
+  assert.doesNotMatch(page, /<dialog[^>]*\son\w+=/, 'no inline handler on the dialog'); }
 
 console.log('✓ page modules ok');
