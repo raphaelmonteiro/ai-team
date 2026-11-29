@@ -21,7 +21,8 @@ w(path.join(project, '.claude', 'settings.json'), '{"agent":"orchestrator"}');
 w(path.join(project, 'openspec/changes/add-invoice/tasks.md'), `# tasks\n## 0. Infra\n- [x] 0.1 compose\n## 1. Backend\n- [x] 1.1 route\n- [ ] 1.2 tests\n## 2. Frontend\n- [ ] 2.1 screen\n## 3. Validation\n- [ ] 3.1 validate\n`);
 w(path.join(project, 'openspec/changes/add-invoice/review-report.md'), `# Review\n## Round 1\nResult: CHANGES REQUESTED\n## Round 2\nResult: APPROVED\n`);
 w(path.join(project, 'openspec/changes/fix-login/tasks.md'), `## 1. Backend\n- [ ] 1.1 fix (blocked: D-12)\n`);
-w(path.join(project, 'openspec/changes/new-idea/tasks.md'), `## 1. Backend\n- [ ] 1.1 something\n`);
+const LONG = Array.from({ length: 90 }, (_, i) => `word${String(i).padStart(2, '0')}`).join(' ');   // 539 chars, no cut
+w(path.join(project, 'openspec/changes/new-idea/tasks.md'), `## 1. Backend\n- [ ] 1.1 something ${LONG} <script>x()</script> <!-- depends on: 0.9 -->\n  Rule: <b>raw</b> & "quoted".\n  - case A\n<!-- commits: abc1234 def5678 -->\n- [ ] 1.2 plain\n\n<!-- commits: 1111111 -->\n`);
 w(path.join(project, 'openspec/changes/archive/2026-10-01-old-change/tasks.md'), `## 1. Backend\n- [x] 1.1 done\n`);
 w(path.join(project, 'openspec/changes/archive/2026-10-01-old-change/validation-report.md'), `# Validation — old-change   Result: APPROVED\n`);
 
@@ -79,6 +80,14 @@ assert.deepEqual(st.changes.map((c) => c.id), ['add-invoice', 'fix-login', 'new-
 assert.equal(by['add-invoice'].status, 'in progress');
 assert.equal(by['fix-login'].status, 'blocked');
 assert.equal(by['new-idea'].status, 'pending');
+{   // taskList carries the whole task line, its continuation and its commits (raw: the page escapes)
+  const [t1, t2] = by['new-idea'].taskList;
+  assert.equal(t1.text, `1.1 something ${LONG} <script>x()</script>`, 'the whole line, no cut, no marker, special characters as they are');
+  assert.ok(t1.text.length > 500 && !/<!--|depends on/.test(t1.text));
+  assert.equal(t1.detail, 'Rule: <b>raw</b> & "quoted".\n- case A'); assert.equal(t1.detailCut, false);
+  assert.deepEqual(t1.commits, ['abc1234', 'def5678']);
+  assert.deepEqual([t2.detail, t2.detailCut, t2.commits], ['', false, []], 'the section marker after a blank line is no task\'s');
+}
 assert.equal(by['old-change'].status, 'done');
 assert.equal(by['old-change'].validation, 'APPROVED');
 assert.equal(by['add-invoice'].review, 'APPROVED', 'last Result of the review-report');

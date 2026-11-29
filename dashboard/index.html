@@ -424,22 +424,70 @@
   .kc .tid { font: 500 12px var(--mono); color: var(--ink2); }
   .kc .kav { margin-left: auto; width: 20px; height: 20px; border-radius: 4px; border: 1px solid var(--line2); display: inline-flex; align-items: center; justify-content: center; font: 600 9.5px var(--mono); color: var(--ink2); }
   .kc .x { font-size: 12.5px; line-height: 1.4; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .kc .meta { font: 11px var(--mono); color: var(--muted); }
+  .kc .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 8px; font: 11px var(--mono); color: var(--muted); }
   .kc .meta .ok { color: var(--ok); } .kc .meta .warn { color: var(--warn); } .kc .meta .bad { color: var(--bad); }
-  .kdet { margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
-  .kdet .h { display: flex; gap: 10px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
-  .kdet .h b { font: 500 12.5px var(--mono); color: var(--ink2); } .kdet .h button { margin-left: auto; }
-  .kdet .rows { font: 12px/1.7 var(--mono); padding: 6px 0; }
-  .kdet .r { display: flex; gap: 12px; padding: 1px 14px; white-space: nowrap; align-items: center; }
-  .kdet .r.rs { padding-top: 0; margin-top: -2px; } .kdet .r.rs .sub { font-size: 11px; }
   .kc .ktime { font: 11px var(--mono); color: var(--muted); } .kc .ktime.measured { color: var(--ink); }
+  /* the card is a button that opens the task modal: long words break, and the ⤢ keeps its room, so nothing shifts on hover */
+  #drawer button.kc { padding: 9px 11px; border-radius: 6px; min-width: 0; }
+  .kc .x, .kc .meta, .kc .ktime { min-width: 0; overflow-wrap: anywhere; }
+  .kc:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .kc .kopen { margin-left: auto; flex: none; width: 14px; text-align: center; font: 12px/1 var(--mono); color: var(--muted); opacity: .35; }
+  .kc .kav + .kopen { margin-left: 0; }
+  .kc:hover .kopen, .kc:focus-visible .kopen { opacity: 1; color: var(--accent); }
+  .kc .meta .kmore, .kc .meta .mi { white-space: nowrap; } .kc .meta .kmore { color: var(--accent); }
+  /* task modal (taskModalHtml): a native <dialog>, outside #dbody so the tab re-render never touches it */
+  #taskdlg { box-sizing: border-box; width: min(760px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: 0 24px 60px var(--shadow); overflow: hidden; overscroll-behavior: contain; }
+  #taskdlg[open] { display: flex; flex-direction: column; animation: tm-in .14s ease-out; }
+  #taskdlg::backdrop { background: rgba(0,0,0,.5); }
+  #taskdlg-root, .tm { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  @keyframes tm-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { #taskdlg[open] { animation: none; } }
+  #taskdlg :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .tm-h { display: block; position: static; flex: none; padding: 14px 18px 10px; border-bottom: 1px solid var(--line); background: var(--head); }
+  .tm-top { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; min-width: 0; }
+  .tm-title { margin: 0; font: 600 16px var(--mono); color: var(--ink2); min-width: 0; overflow-wrap: anywhere; } .tm-title b { font-weight: 600; }
+  .tm-nav { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tm-pos { font: 11.5px var(--mono); margin-right: 4px; white-space: nowrap; }
+  .tm-btn { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 4px; padding: 3px 10px; font: 12.5px var(--sans); cursor: pointer; white-space: nowrap; }
+  .tm-btn:hover:not(:disabled) { border-color: var(--line2); background: var(--soft); }
+  .tm-btn:disabled { opacity: .4; cursor: default; }
+  .tm-meta { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; min-width: 0; }
+  .tm-col { display: inline-flex; align-items: center; gap: 6px; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .tm-col .g.doing, .tm-col .g.done { color: var(--ok); } .tm-col .g.test { color: var(--warn); } .tm-col.bad .g { color: var(--bad); }
+  .tm-state { min-width: 0; overflow-wrap: anywhere; } .tm .ok { color: var(--ok); } .tm .warn { color: var(--warn); } .tm .bad { color: var(--bad); }
+  .tm-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 18px 16px; }
+  /* the scrollable body gets the focus by script (on open, to announce the dialog and let the keys scroll): a container is not a control, no ring */
+  #taskdlg .tm-body:focus, #taskdlg .tm-body:focus-visible { outline: none; }
+  .tm-sec { padding: 12px 0 2px; min-width: 0; } .tm-sec + .tm-sec { margin-top: 10px; border-top: 1px solid var(--line); }
+  .tm-sec h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .tm-sec h3 .n { font: 500 11px var(--mono); letter-spacing: 0; color: var(--ink2); }
+  .tm-md { font-size: 13.5px; line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
+  .tm-md p { margin: 0 0 8px; } .tm-md ul, .tm-md ol { margin: 0 0 8px; padding-left: 22px; }
+  .tm-md code { font: 12px var(--mono); background: var(--chip); padding: 1px 5px; border-radius: 3px; }
+  .tm-line { font-size: 14.5px; color: var(--ink2); }
+  .tm-cut, .tm-noid, .tm-gone { margin: 6px 0 0; font-size: 12.5px; }
+  .tm-deps, .tm-ag, .tm-commits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .tm-dep { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: 12px var(--mono); }
+  button.tm-dep { cursor: pointer; } button.tm-dep:hover { border-color: var(--accent); }
+  .tm-dep .g { color: var(--muted); } .tm-dep.done .g { color: var(--ok); } .tm-dep.out { border-style: dashed; color: var(--muted); }
+  .tm-big { font-size: 13px; } .tm-big b { font: 600 16px var(--mono); color: var(--ink2); }
+  .tm-agent { padding: 2px 10px; border: 1px solid var(--line); border-radius: 4px; font-size: 12.5px; }
+  .tm-cost { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 4px; font: 12.5px var(--mono); }
+  .tm-cost .tm-nop { color: var(--muted); }
+  .tm-cost .lbl { width: 52px; color: var(--muted); font-family: var(--sans); }
+  .tm-rows { display: flex; flex-direction: column; }
+  .tm-r { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; } .tm-r:last-child { border-bottom: 0; }
+  .tm-r .d { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .tm-r .tm-split { flex-basis: 100%; }
+  .tm-commit { display: inline-flex; align-items: center; gap: 6px; } .tm-commit code { font: 12px var(--mono); }
+  .tm-f { flex: none; padding: 7px 18px; border-top: 1px solid var(--line); font: 11px var(--mono); }
+  @media (max-height: 520px) { .tm-h { padding: 8px 14px 6px; } .tm-body { padding: 2px 14px 10px; } .tm-sec { padding-top: 8px; } .tm-f { display: none; } }
+  @media (max-width: 560px) { .tm-h { padding: 12px 12px 8px; } .tm-body { padding: 2px 12px 12px; } }
   .tbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); }
   .tbar i, .tleg i { display: block; height: 100%; }
   .tleg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12.5px; } .tleg span { display: inline-flex; align-items: center; gap: 6px; } .tleg i { width: 10px; height: 10px; border-radius: 2px; }
   .tleg b { font: 600 12.5px var(--mono); color: var(--ink2); }
   .tf0 { background: var(--k-docs); } .tf1 { background: var(--k-back); } .tf2 { background: var(--k-front); } .tf3 { background: var(--k-test); } .tf4 { background: var(--k-infra); } .tf5 { background: var(--k-invest); }
   .timetab td b { color: var(--ink2); font-weight: 600; }
-  .kdet .r .d { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--sans); }
   @media (max-width: 1000px) { .kboard { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 560px) { .kboard { grid-template-columns: minmax(0, 1fr); } }
   /* Team and Settings tabs */
@@ -625,6 +673,9 @@
   .ov-t .x { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ov-t.done .x { color: var(--muted); }
   .ov-t > span:last-child:not(.x) { flex: none; font: 11.5px var(--mono); }
+  #drawer button.ov-t { width: 100%; padding: 5px 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+  #drawer button.ov-t:last-child { border-bottom: 0; } #drawer button.ov-t:hover { background: var(--soft); }
+  #drawer button.ov-t:focus-visible { outline: none; background: var(--soft); box-shadow: inset 2px 0 0 var(--accent); }
   .ov-side { position: sticky; top: 64px; }
   .ov-side .ov-h .sub { font: 11px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .ov-files { border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
@@ -660,8 +711,6 @@
   .fbadge { font: 500 10.5px var(--mono); padding: 0 6px; border-radius: 3px; background: var(--warnbg); color: var(--warn); white-space: nowrap; }
   .fbadge.blk { background: var(--badbg); color: var(--bad); }
   .ov-t .fbadge { flex: none; }
-  .kf { padding: 6px 14px 4px; border-bottom: 1px solid var(--line); }
-  .kfh { font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 2px 0 6px; }
   .fr { padding: 6px 0; border-top: 1px solid var(--line); font-size: 12.5px; } .fr:first-of-type { border-top: 0; }
   .fr.applied, .fr.verified, .fr.archived { opacity: .65; }
   .frh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .frh b { font: 600 12px var(--mono); color: var(--ink2); } .frh code { font-size: 11.5px; }
@@ -801,6 +850,7 @@
 <div class="m-root" id="mroot"><div id="mtop" class="m-head"></div><div class="m-scr" id="mscr"><div class="empty">loading…</div></div><nav class="m-nav" id="mnav" aria-label="Screens"></nav></div>
 <div id="tools"><span class="vt" role="group" aria-label="Changes view"><button type="button" data-boardview="table">Table</button><button type="button" data-boardview="cards">Cards</button></span><span class="sub" id="fcount"></span></div>
 <div id="hc"></div>
+<dialog id="taskdlg" aria-modal="true" aria-labelledby="taskdlg-title"><div id="taskdlg-root"></div></dialog>
 <button type="button" id="selask" hidden>Ask about this</button>
 
 
@@ -810,13 +860,13 @@ import { esc, fmtDur, fmtTok, fmtTime, fmtClock, fmtUsd, mdToHtml, getJson, moun
 import { teamHtml, settingsHtml, notifyBody, confBar } from './views.mjs';
 import { topHtml, homeHtml, inboxHtml, eventsHtml, changeHtml, moreHtml, navHtml, inboxCount, sessionHtml, notifyHtml } from './mobile.mjs';
 import { matchKey, helpRows } from './keys.mjs';
-import { explorerGroups, treeHtml, loadLayout, saveLayout, clampSide, clampPanel, placeTab, afterClose, problemsList, eventsLog, PANEL_TABS, taskBoard, KIND_CLASSES, timeBoard, roundTime, TIME_KINDS, outputOptions, followRun, outputRows, sessionsNow, liveRounds } from './shell.mjs';
+import { taskDetail, explorerGroups, treeHtml, loadLayout, saveLayout, clampSide, clampPanel, placeTab, afterClose, problemsList, eventsLog, PANEL_TABS, taskBoard, KIND_CLASSES, timeBoard, roundTime, TIME_KINDS, outputOptions, followRun, outputRows, sessionsNow, liveRounds } from './shell.mjs';
 import { testFailHtml, FLOW_VERB, taskLabel, avatar, fileUrl } from './render.mjs';
 import { stageOf, roundsSpark, changeDetail, boardTable, sessionsNowHtml, recentHtml, cardHtml } from './overview.mjs';
 import { composerHtml, asksHtml, targets, suggestions, quoteText } from './compose.mjs';
 import { threadHtml, arrived } from './thread.mjs';
 import { ui, isOpen, setOpen, setBoardView as keepBoardView, setChangeSort, seenAt as seenAtOf, markSeen } from './uistate.mjs';
-import { runsTable, chatHtml, tasksHtml, timeHtml, stepsLine, overviewHtml } from './changetab.mjs';
+import { runsTable, chatHtml, tasksHtml, timeHtml, stepsLine, overviewHtml, taskModalParts, modalHtml, diffParts } from './changetab.mjs';
 const $ = (s, el = document) => el.querySelector(s);
 // ---- IDE shell: explorer width, visibility and folded groups are kept per browser ----
 const layout = loadLayout(store);
@@ -1014,6 +1064,7 @@ function placeDecisions() {
 }
 function applyMobile() {
   isMob = mq.matches;
+  if (isMob) dropTask();
   if (isMob) document.documentElement.dataset.mobile = ''; else delete document.documentElement.dataset.mobile;
   lastMHtml = ''; placeDecisions(); renderMobile();
 }
@@ -1489,9 +1540,15 @@ function stash() {
   if (drawer) { const db = $('#dbody'); drawer.scroll = $('#drawer').scrollTop; drawer.rows = [...db.querySelectorAll('tr.run[aria-expanded="true"]')].map((tr) => tr.dataset.i); drawer.dets = [...db.querySelectorAll('details')].map((d) => d.open); }
   else overviewScroll = $('#scroller').scrollTop;
 }
+// leaving the tab (or the wide layout) with the modal open closes it and forgets the task: a hidden modal that comes back later surprises
+function dropTask() {
+  if (drawer) { drawer.taskSel = null; drawer.taskText = null; drawer.taskFrom = null; }
+  if ($('#taskdlg').open) $('#taskdlg').close();
+  tmHtml = ''; tmParts = null; tmKey = null;
+}
 function activateTab(i, { focus = true, keepPlace = true } = {}) {
   if (keepPlace) stash();
-  hideHc();
+  dropTask(); hideHc();
   const t = i >= 0 ? tabs[i] || null : null;
   drawer = t; lastDrawerHtml = '';
   $('#scroller').hidden = !!t; $('#drawer').hidden = !t;
@@ -1699,20 +1756,131 @@ function renderTab(keep) {
     const scroll = keep ? dr.scrollTop : 0;
     const rows = keep ? new Set([...db.querySelectorAll('tr.run[aria-expanded="true"]')].map((tr) => tr.dataset.i)) : new Set();
     const dets = keep ? [...db.querySelectorAll('details')].map((d) => d.open) : [];
+    const ft = document.activeElement && db.contains(document.activeElement) ? document.activeElement.dataset.task : undefined;   // a card or Overview row in focus
     lastDrawerHtml = html; db.innerHTML = html;
+    if (ft != null) { const el = db.querySelector(`[data-task="${CSS.escape(ft)}"]`); if (el) el.focus({ preventScroll: true }); }
     db.querySelectorAll('tr.run').forEach((tr) => { if (rows.has(tr.dataset.i)) toggleRow(tr, true); });
     db.querySelectorAll('details').forEach((d, i) => { if (dets[i]) d.open = true; });
+    tick();   // the clocks first: they change the height, so the scroll is put back after them
     if (keep) dr.scrollTop = scroll; else hideHc();
-    tick();
   }
+  renderTaskModal();
+}
+// ---- the task modal: a native <dialog> (#taskdlg) outside #dbody, so the periodic re-render of the tab never touches
+// it. The open task is the tab's state (drawer.taskSel = its key, taskText = the text seen on open so a positional key
+// can tell another task took its place, taskFrom = the card or row that opened it, for the focus on close). The HTML
+// is built in parts (taskModalParts); when the HTML changed, diffParts says which parts differ and patchTaskModal swaps
+// only those (the others keep their DOM nodes, so a selection, the scroll and the focus in them survive), and a new
+// task, a new frame or a first open writes the whole document. The scroll and the focused control (data-fk) are put back.
+let tmHtml = '', tmParts = null, tmKey = null, tmDownOnBackdrop = false, tmUpOnBackdrop = false;
+const taskOpen = () => $('#taskdlg').open;
+const cardOf = (c, key) => taskBoard(c).cards.find((k) => k.key === key) || null;
+function renderTaskModal() {
+  const dlg = $('#taskdlg'), root = $('#taskdlg-root');
+  const c = drawer && drawer.kind === 'change' && drawer.taskSel != null && !isMob ? state.changes.find((x) => x.id === drawer.id) : null;
+  if (!c) { if (dlg.open) dlg.close(); tmHtml = ''; tmParts = null; tmKey = null; return; }
+  const parts = taskModalParts(c, drawer.taskSel, { seenText: drawer.taskText }), html = modalHtml(parts);
+  const fresh = !dlg.open;
+  if (fresh || html !== tmHtml) {
+    const same = !fresh && tmKey === drawer.taskSel, old = root.querySelector('.tm-body');
+    const scroll = same && old ? old.scrollTop : 0, ae = document.activeElement;
+    const fk = !fresh && dlg.contains(ae) ? (ae.dataset && ae.dataset.fk) || '' : null;
+    // the same task, refreshed: replace only the parts whose HTML changed (a text selection, the scroll and the focus in the
+    // others survive); another task, a new frame or a first open: the whole document
+    const plan = same && old ? diffParts(tmParts, parts) : { rebuild: true };
+    if (plan.rebuild) root.innerHTML = html; else patchTaskModal(root, old, plan, parts);
+    tmHtml = html; tmParts = parts; tmKey = drawer.taskSel;
+    tick();   // clocks first (they change the height), then the scroll
+    const body = root.querySelector('.tm-body'); if (body) { body.tabIndex = -1; body.scrollTop = scroll; }
+    if (fk !== null) {   // the focus was in the dialog: the same control if it is still there and enabled, else the body
+      const el = fk ? root.querySelector(`[data-fk="${CSS.escape(fk)}"]`) : null;
+      (el && !el.disabled ? el : body).focus({ preventScroll: true });
+    }
+  }
+  if (fresh) { dlg.showModal(); const b = root.querySelector('.tm-body'); if (b) b.focus({ preventScroll: true }); }
+}
+// swap the parts of the open modal that changed (diffParts): the others keep their DOM nodes
+function patchTaskModal(root, body, plan, parts) {
+  const node = (id) => root.querySelector(`[data-part="${id}"]`), make = (html) => { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstElementChild; };
+  if (plan.head) node('head').replaceWith(make(parts.head));
+  if (plan.foot) node('foot').replaceWith(make(parts.foot));
+  plan.removed.forEach((id) => { const n = node(id); if (n) n.remove(); });
+  let prev = null;
+  for (const { id, html, op } of plan.body) {
+    const cur = node(id);
+    if (op === 'keep' && cur) { prev = cur; continue; }
+    const n = make(html);
+    if (op === 'replace' && cur) cur.replaceWith(n); else if (prev) prev.after(n); else body.prepend(n);
+    prev = n;
+  }
+}
+// where the focus goes when the modal closes: the card or row that opened it (found by key: the board may have been
+// rebuilt), else the task now shown, else the tab area
+function focusOpener(...keys) {
+  const db = $('#dbody');
+  for (const k of keys) { const el = k != null && db.querySelector(`[data-task="${CSS.escape(k)}"]`); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); return; } }
+  $('#drawer').focus({ preventScroll: true });
+}
+// the palette closed and the element it remembered was rebuilt by a refresh: the same task's card or row (by its key), else
+// the element with the same id, else the tab area, else the palette button: always a real, visible control, never <body>
+function refocusRemembered(o) {
+  const tab = !$('#drawer').hidden, task = o && o.dataset ? o.dataset.task : null;
+  const el = (tab && task != null && $('#dbody').querySelector(`[data-task="${CSS.escape(task)}"]`)) || (o && o.id && document.getElementById(o.id)) || null;
+  const to = el && !el.closest('[hidden]') ? el : tab ? $('#drawer') : $('#palbtn');
+  to.focus({ preventScroll: true }); if (el === to) to.scrollIntoView({ block: 'nearest' });
+  return document.activeElement === to;
+}
+// the open task in the address (replaceState, like a tab switch): #change=<id>&task=<key>
+function syncTaskHash() {
+  if (!drawer || drawer.kind !== 'change') return;
+  const h = hashFor('change', drawer.id, drawer.taskSel);
+  if (location.hash !== h) { history.replaceState(null, '', h); tellHub(); }
+}
+function openTask(key) {
+  if (!drawer || drawer.kind !== 'change' || isMob) return;
+  const c = state.changes.find((x) => x.id === drawer.id), k = c && cardOf(c, key);
+  if (!k || drawer.taskSel === key) return;   // a task that is not there: just the tab; the open one is not opened twice
+  drawer.taskSel = key; drawer.taskText = k.text; drawer.taskFrom = key;
+  pinTab(drawer); syncTaskHash(); renderTab(true);
+}
+function closeTask({ restore = true } = {}) {
+  const d = drawer; if (!d) return;
+  const from = d.taskFrom, was = d.taskSel;
+  d.taskSel = null; d.taskText = null; d.taskFrom = null;
+  syncTaskHash(); renderTaskModal(); renderTab(true);
+  if (restore) focusOpener(from, was); else $('#drawer').focus({ preventScroll: true });
+}
+// previous / next by position (a key that is not there or an end: nothing happens, false)
+function taskStep(dir) {
+  if (!taskOpen() || !drawer) return false;
+  const c = state.changes.find((x) => x.id === drawer.id), d = c && taskDetail(c, drawer.taskSel, Date.now(), drawer.taskText);
+  return goTask(d && d.found ? (dir < 0 ? d.prev : d.next) : null);
+}
+// move the open modal to another task of the change (prev / next / a dependency); the scroll goes back to the top
+function goTask(key) {
+  const c = drawer && state.changes.find((x) => x.id === drawer.id), k = key != null && c && cardOf(c, key);
+  if (!k) return false;
+  drawer.taskSel = key; drawer.taskText = k.text; syncTaskHash(); renderTab(true);
+}
+{ const dlg = $('#taskdlg');
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeTask(); });   // the browser's own Esc: the same way out as the keymap
+  dlg.addEventListener('pointerdown', (e) => { tmDownOnBackdrop = e.target === dlg; tmUpOnBackdrop = false; });
+  dlg.addEventListener('pointerup', (e) => { tmUpOnBackdrop = e.target === dlg; });
+  // only a press AND a release on the backdrop close it: selecting text and letting go outside the box, or the reverse, does not
+  dlg.addEventListener('click', (e) => { const on = e.target === dlg && tmDownOnBackdrop && tmUpOnBackdrop; tmDownOnBackdrop = tmUpOnBackdrop = false; if (on) closeTask(); });
 }
 // deep link: #change=<id> / #agent=<name> opens that drawer (on load, after the first state, and on hashchange)
 let pendingHash = parseHash(location.hash);
 function openFromHash(h) {
   if (!h || !state) return;
   if (h.kind === 'team' || h.kind === 'settings' || (h.kind === 'change' ? state.changes.some((c) => c.id === h.id) : state.agents.some((a) => a.agent === h.id))) openDrawer(h.kind, h.id);
+  if (h.kind === 'change' && h.task && drawer && drawer.kind === 'change' && drawer.id === h.id) openTask(h.task);   // a task that is not there: just the tab
 }
-addEventListener('hashchange', () => { const h = parseHash(location.hash); if (h && !(drawer && drawer.kind === h.kind && drawer.id === h.id)) openFromHash(h); });
+addEventListener('hashchange', () => {
+  const h = parseHash(location.hash); if (!h) return;
+  if (!(drawer && drawer.kind === h.kind && drawer.id === h.id)) return openFromHash(h);
+  if (h.kind === 'change' && (h.task || null) !== (drawer.taskSel != null ? drawer.taskSel : null)) { if (h.task) openTask(h.task); else closeTask({ restore: false }); }
+});
 $('#dlink').addEventListener('click', (e) => { if (drawer) copyText(location.href.split('#')[0] + hashFor(drawer.kind, drawer.id), e.currentTarget); });
 function toggleRow(tr, open) { const d = tr.nextElementSibling; d.hidden = open === undefined ? !d.hidden : !open; tr.setAttribute('aria-expanded', String(!d.hidden)); }
 function closeDrawer() { if (drawer) closeTab(tabs.indexOf(drawer)); }
@@ -1722,15 +1890,18 @@ document.addEventListener('toggle', (e) => { const el = e.target; if (el.tagName
 function activate(e) {
   if (e.type === 'keydown') { if (e.key !== 'Enter' && e.key !== ' ') return; if (e.target.matches('input, textarea, button, a, summary, select')) return; }
   const t = e.target.closest ? e.target : null; if (!t) return;
+  if (e.type === 'click' && t.closest('[data-task-close]')) { e.preventDefault(); return closeTask(); }
+  const tg = e.type === 'click' && t.closest('[data-task-go]');
+  if (tg) { e.preventDefault(); return goTask(tg.dataset.taskGo); }
   if (t.closest('button[data-seen]')) { e.preventDefault(); e.stopPropagation(); markSeen(projDir()); lastMainHtml = ''; render(); return; }
   const oc = t.closest('a[data-open-change]');
   if (oc && e.type === 'click') { e.preventDefault(); return openDrawer('change', oc.dataset.openChange); }
   const vg = t.closest('[data-view-go]');
-  if (vg && drawer && e.type === 'click') { e.preventDefault(); drawer.view = vg.dataset.viewGo; drawer.file = null; pinTab(drawer); saveTabs(); return rerender(); }
+  if (vg && drawer && e.type === 'click') { e.preventDefault(); if (vg.closest('#taskdlg')) closeTask({ restore: false }); drawer.view = vg.dataset.viewGo; drawer.file = null; pinTab(drawer); saveTabs(); return rerender(); }
   const tk = t.closest('[data-task]');
-  if (tk && drawer && e.type === 'click') { e.preventDefault(); drawer.taskSel = drawer.taskSel === tk.dataset.task ? null : tk.dataset.task; pinTab(drawer); return rerender(); }
+  if (tk && drawer && e.type === 'click') { e.preventDefault(); return openTask(tk.dataset.task); }
   const fl = t.closest('a[data-file]');
-  if (fl && drawer && drawer.kind === 'change' && e.type === 'click') { e.preventDefault(); drawer.file = drawer.file === fl.dataset.file ? null : fl.dataset.file; pinTab(drawer); return rerender(); }
+  if (fl && drawer && drawer.kind === 'change' && e.type === 'click') { e.preventDefault(); if (fl.closest('#taskdlg')) closeTask({ restore: false }); drawer.file = drawer.file === fl.dataset.file ? null : fl.dataset.file; pinTab(drawer); return rerender(); }
   if (t.closest('[data-doc-close]')) { e.preventDefault(); if (drawer) drawer.file = null; return rerender(); }
   if (t.closest('[data-diff-refresh]')) { e.preventDefault(); if (drawer) { diffCache.delete(drawer.id); rerender(); } return; }
   const jp = t.closest('a[data-jump]');
@@ -2124,6 +2295,7 @@ function tick() {
   const now = Date.now();
   document.querySelectorAll('[data-since]').forEach((el) => { el.textContent = fmtDur(now - Number(el.dataset.since)); });
   document.querySelectorAll('[data-run-start]').forEach((el) => { if (el.dataset.runStart) el.textContent = fmtDur(now - Number(el.dataset.runStart)); });
+  document.querySelectorAll('[data-live]').forEach((el) => { const [b, n, sum] = el.dataset.live.split(':').map(Number); el.textContent = fmtDur(b + n * now - sum); });
   document.querySelectorAll('[data-silent]').forEach((el) => { el.textContent = fmtDur(now - Number(el.dataset.silent)); });
 }
 setInterval(tick, 1000);
@@ -2175,10 +2347,10 @@ const palette = mountPalette(() => {
   ];
   const tabsCmds = [{ group: 'Pages', label: 'Open Team', run: () => openTab('team', 'team') }, { group: 'Pages', label: 'Open Settings', hint: 'notifications, appearance, project keys', run: () => openTab('settings', 'settings') }];
   return [...ch, ...ag, ...acts, ...tabsCmds, ...baseCommands({})];
-});
+}, { refocus: refocusRemembered });
 $('#palbtn').addEventListener('click', () => palette.open());
 // the hub forwards ⌘K pressed on its own header; the theme or CRT changed in another page of this browser
-addEventListener('message', (e) => { if (e.origin === location.origin && e.data === 'ai-team:palette') palette.open(); });
+addEventListener('message', (e) => { if (e.origin === location.origin && e.data === 'ai-team:palette') { if (taskOpen()) closeTask(); palette.open(); } });
 followTheme(() => { if (drawer && drawer.kind === 'settings') renderTab(true); lastMHtml = ''; renderMobile(); });
 addEventListener('hashchange', tellHub);
 
@@ -2209,10 +2381,17 @@ const KEY_ACTIONS = {
   close: () => (drawer ? closeDrawer() : false),
   back: () => (drawer ? activateTab(-1) : false),
   help: () => palette.help(SHORTCUTS),
+  // the task modal (two keys per move share an action)
+  modalClose: () => (taskOpen() ? closeTask() : false),
+  modalPrev: () => taskStep(-1), modalPrevK: () => taskStep(-1),
+  modalNext: () => taskStep(1), modalNextJ: () => taskStep(1),
 };
+// ⌘K under the modal: the palette would open inert behind it, so the modal closes first. A capture listener on the window runs
+// before the palette's own (on document); the key is still the keymap's ("palette"), this only reads it
+addEventListener('keydown', (e) => { if (taskOpen() && (matchKey(e, { mac, modalOpen: true }) || {}).id === 'palette') closeTask(); }, true);
 document.addEventListener('keydown', (e) => {
   const ae = document.activeElement;
-  const hit = matchKey(e, { mac, typing: typing(e), paletteOpen: palette.isOpen(), inTab: !!drawer, inDecision: !!(ae && ae.closest && ae.closest('.dec')) });
+  const hit = matchKey(e, { mac, typing: typing(e), paletteOpen: palette.isOpen(), modalOpen: taskOpen(), inTab: !!drawer, inDecision: !!(ae && ae.closest && ae.closest('.dec')) });
   if (!hit || hit.handledBy) return;
   const act = KEY_ACTIONS[hit.id]; if (!act) return;
   if (act(hit.arg) !== false) e.preventDefault();

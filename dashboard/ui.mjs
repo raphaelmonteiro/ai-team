@@ -50,14 +50,17 @@ export async function getJson(url) {
 // Markdown → HTML, the subset the change artifacts use (headings, lists, fenced code, tables, quotes, bold,
 // italics, inline code, links). Everything is escaped first. Headings get an id (slug); a line or heading that
 // starts with D-<n>, R<k>, PV-<n>, B<n>, L-<n> or DT-<n> gets id "<kind>-<n>" (lowercase) so a link can jump to it.
+// one line of inline markdown (code, bold, italics, links), escaped first; mdToHtml's inline pass, also used alone
+// where a block rule (a heading, a quote) must not apply, like the task line of the task modal
+export const mdInline = (s) => esc(s)
+  .replace(/`([^`]+)`/g, '<code>$1</code>')
+  .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+  .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
+  .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|#[^)\s]+|[\w./-]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
 export function mdToHtml(src) {
   const lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
   const out = [];
-  const inline = (s) => esc(s)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|#[^)\s]+|[\w./-]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const inline = mdInline;
   const slug = (s) => s.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
   const markId = (s) => { const m = /^\s*(?:[-*]\s+)?(?:\*\*)?(D|R|PV|B|L|DT)-?(\d+)\b/i.exec(s); return m ? ` id="${m[1].toLowerCase()}-${m[2]}"` : ''; };
   let i = 0;
@@ -180,17 +183,22 @@ export function rankCommands(cmds, query) {
     .map((x) => x.c);
 }
 
-// deep link to an open drawer: #change=<id> or #agent=<name>
-// #change=<id>, #agent=<name>, and the singleton tabs #team and #settings
+// deep link to an open drawer: #change=<id> or #agent=<name>, and the singleton tabs #team and #settings.
+// #change=<id>&task=<key> also opens that task's modal (the key is a task id or "#<n>", percent-encoded: #5 → %235);
+// a key that does not decode is dropped and the change still opens.
 export function parseHash(hash) {
   const h = String(hash || '');
   const one = /^#?(team|settings)$/.exec(h);
   if (one) return { kind: one[1], id: one[1] };
-  const m = /^#?(change|agent)=(.+)$/.exec(h);
+  const m = /^#?(change|agent)=(.+?)(?:&task=(.*))?$/.exec(h);
   if (!m) return null;
-  try { return { kind: m[1], id: decodeURIComponent(m[2]) }; } catch { return null; }
+  let id;
+  try { id = decodeURIComponent(m[2]); } catch { return null; }
+  const out = { kind: m[1], id };
+  if (m[1] === 'change' && m[3]) { try { const task = decodeURIComponent(m[3]); if (task) out.task = task; } catch { /* malformed key: no task */ } }
+  return out;
 }
-export const hashFor = (kind, id) => (kind === 'team' || kind === 'settings' ? `#${kind}` : `#${kind}=${encodeURIComponent(id)}`);
+export const hashFor = (kind, id, task) => (kind === 'team' || kind === 'settings' ? `#${kind}` : `#${kind}=${encodeURIComponent(id)}${kind === 'change' && task ? `&task=${encodeURIComponent(task)}` : ''}`);
 
 // a key typed into a field is text, never a shortcut
 export const typing = (e) => !!(e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]'));
@@ -211,17 +219,23 @@ export function baseCommands(pages = { Overview: './', Team: 'team' }) {
   return [...go, ...th, { group: 'Theme', label: `${getCrt() ? 'Turn off' : 'Turn on'} CRT effects`, hint: 'scanlines and glow', run: () => setCrt(!getCrt()) }, ...walker];
 }
 
+// the palette closed without running anything: the element that had the focus gets it back; one the page rebuilt
+// meanwhile (no longer connected) is never the target: refocus(thatElement) finds its replacement. true when the focus was given
+export function giveFocusBack(opener, refocus) {
+  if (opener && opener.isConnected) { opener.focus(); return true; }
+  return !!(refocus && refocus(opener));
+}
 // Command palette: ⌘K / Ctrl+K toggles it, ↑↓ select, Enter runs, Esc closes and gives the focus back.
 // commands() is called on every open and every keystroke, so it always reflects the current state.
 // opts.ownsKey: () => false hands ⌘K to someone else (the hub forwards it to the project page in its frame)
-export function mountPalette(commands, { ownsKey = () => true } = {}) {
+export function mountPalette(commands, { ownsKey = () => true, refocus = null } = {}) {
   const el = document.createElement('div');
   el.className = 'pal'; el.hidden = true;
   el.innerHTML = '<div class="box" role="dialog" aria-modal="true" aria-label="Command palette"></div>';
   document.body.appendChild(el);
   const box = el.firstElementChild;
   let sel = 0, list = [], opener = null, mode = 'cmd';
-  const close = () => { if (el.hidden) return; el.hidden = true; if (opener && opener.isConnected) opener.focus(); opener = null; };
+  const close = () => { if (el.hidden) return; el.hidden = true; giveFocusBack(opener, refocus); opener = null; };
   const draw = () => {
     const q = box.querySelector('input').value;
     list = rankCommands(commands(), q);

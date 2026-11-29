@@ -1,8 +1,8 @@
 // A change's tab on the main page: its Overview (now, stages, tasks, properties, artifacts), the tasks kanban,
 // the time board, the conversation and the rounds table. Pure HTML builders; index.html wires the clicks.
 import { FLOW_VERB, TIP_CACHE, TIP_NEW, avatar, changeLabel, fileUrl, initials, liveDur, sessLine, silentTxt, stCls, stuckHtml, taskLabel, testFailHtml, testsBadge, tokHeads, usdCol, usdHead, waitHtml } from './render.mjs';
-import { KIND_CLASSES, TIME_KINDS, roundTime, taskBoard, timeBoard } from './shell.mjs';
-import { esc, fmtDur, fmtTime, fmtTok, fmtUsd, typing } from './ui.mjs';
+import { KIND_CLASSES, TIME_KINDS, taskBoard, taskDetail, timeBoard } from './shell.mjs';
+import { esc, fmtDur, fmtTime, fmtTok, fmtUsd, mdInline, mdToHtml, typing } from './ui.mjs';
 
 export function runsTable(runs, showChange, staleMin) {
   if (!runs.length) return '<p class="note">no runs.</p>';
@@ -102,41 +102,130 @@ export function findingRow(f) {
   const sev = /blocking/.test(f.severity) ? 'blk' : /backlog/.test(f.severity) ? 'bl' : 'fba';
   return `<div class="fr ${f.status}"><div class="frh"><b>${esc(f.id)}</b><span class="fsev ${sev}">${esc(f.severity)}</span><span class="fst ${f.status}">${esc(FSTATUS[f.status] || f.status)}</span><code>${esc(f.file)}${f.line ? `:${esc(f.line)}` : ''}</code><span class="sub">${esc(f.category)} · round ${f.round}${f.taskSource === 'commit' ? ' · task from the commit' : ''}</span></div>${f.problem ? `<div class="frp">${esc(f.problem)}</div>` : ''}${f.fix ? `<div class="frf"><b>Fix</b> ${esc(f.fix)}</div>` : ''}</div>`;
 }
+// the task's status line, one source for the card (items: every item its own .mi element, nowrap) and the modal
+// (items: false, plain text separated by " · "); '' when the task has nothing to say
+export function taskStatusHtml(k, { items = false } = {}) {
+  const tests = () => (k.bad ? `<span class="bad">tests ✗ ${k.tests && k.tests.failed ? `${k.tests.failed} failed` : 'failed'}${k.agent ? ` · ${esc(k.agent)}` : ''}</span>` : `<span class="warn">ended ${fmtTime(k.endedAt)} · not ticked yet</span>`);
+  if (k.col === 'doing') {
+    const who = `● ${esc(k.agent || '?')} ${esc(FLOW_VERB[k.flow] || 'working')}`;
+    return items ? `<span class="ok mi">${who}</span><span class="ok mi" data-since="${k.since}"></span>${k.ticked ? '<span class="mi">✓ ticked</span>' : ''}`
+      : `<span class="ok">${who} · <span data-since="${k.since}"></span></span>${k.ticked ? ' · ✓ ticked' : ''}`;
+  }
+  if (k.col === 'test') return tests();
+  if (k.col === 'todo' && k.blocked) return `<span class="warn">⊘ ${k.waits.length ? `waits for ${esc(k.waits.join(', '))}` : 'blocked'}</span>`;
+  if (k.col === 'todo' && k.queued) return `<span class="sub" title="cited by the running round, not started yet (the agent marks each task it starts)">◷ next in ${esc(k.queued)}'s round</span>`;
+  if (k.col === 'done') return items ? '<span class="mi">✓ ticked</span>' : '✓ ticked';
+  return '';
+}
+// the task's text without its leading id ("1.2 text" -> "text")
+export const taskLine = (k) => String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, '');
+// the id of the element that holds a task's whole text, unique in the page: view (board | overview) + the change + the
+// card's position (a repeated task id or a task without one still gets its own); anything outside [A-Za-z0-9_-] is hex-coded so two changes never collide
+const descId = (view, changeId, n) => `tk-${view}-${String(changeId).replace(/[^A-Za-z0-9_-]/g, (ch) => `.${ch.charCodeAt(0).toString(16)}`)}-${n}`;
 export function tasksHtml(c, taskSel = null) {
   const b = taskBoard(c);
   if (!b.total) return '<p class="note">This change has no tasks in tasks.md.</p>';
   const sel = taskSel ? b.cards.find((x) => x.key === taskSel) : null;
   const pct = (n) => `${(100 * n / b.total).toFixed(1)}%`;
   const card = (k) => {
-    const meta = k.col === 'doing' ? `<span class="ok">● ${esc(k.agent || '?')} ${esc(FLOW_VERB[k.flow] || 'working')} · <span data-since="${k.since}"></span></span>${k.ticked ? ' · ✓ ticked' : ''}`
-      : k.col === 'test' ? (k.bad ? `<span class="bad">tests ✗ ${k.tests && k.tests.failed ? `${k.tests.failed} failed` : 'failed'}${k.agent ? ` · ${esc(k.agent)}` : ''}</span>` : `<span class="warn">ended ${fmtTime(k.endedAt)} · not ticked yet</span>`)
-      : k.col === 'todo' && k.blocked ? `<span class="warn">⊘ ${k.waits.length ? `waits for ${esc(k.waits.join(', '))}` : 'blocked'}</span>`
-      : k.col === 'todo' && k.queued ? `<span class="sub" title="cited by the running round, not started yet (the agent marks each task it starts)">◷ next in ${esc(k.queued)}'s round</span>`
-      : k.col === 'done' ? '✓ ticked' : '';
+    const did = descId('b', c.id, b.cards.indexOf(k));
+    // every item is its own element (class mi, nowrap in the page): the line wraps only between items and the "+ details" marker is a flex sibling, never glued to a text node
+    const meta = taskStatusHtml(k, { items: true });
     const kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
     const fb = findingsBadge(k);
-    return `<button type="button" class="kc ${k.col}${k.bad ? ' bad' : ''}${sel && sel.key === k.key ? ' sel' : ''}" data-task="${esc(k.key)}" aria-pressed="${!!(sel && sel.key === k.key)}"><div class="top"><span class="kind k-${kc}" title="${esc(k.section)}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span>${k.agent && k.col !== 'done' ? `<span class="kav" title="${esc(k.agent)}">${esc(initials(k.agent))}</span>` : ''}</div>${k.time.measured != null ? `<div class="ktime measured" title="measured from the agents' task marks (task.sh)${k.time.measuredFlows ? `: ${esc(Object.entries(k.time.measuredFlows).map(([f, ms]) => `${FLOW_LABEL[f] || f} ${fmtDur(ms)}`).join(' · '))}` : ''}">⏱ ${fmtDur(k.time.measured)}</div>`
-      : k.time.own || k.time.shared ? `<div class="ktime" title="no task marks: own = rounds that cite only this task · shared = rounds that cite it with other tasks (shown whole)">⏱ ${k.time.own ? fmtDur(k.time.own) : ''}${k.time.own && k.time.shared ? ' + ' : ''}${k.time.shared ? `${fmtDur(k.time.shared)} shared` : ''}</div>` : ''}<div class="x" title="${esc(k.text || '')}">${esc(String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, ''))}</div>${meta || fb ? `<div class="meta">${meta}${fb}</div>` : ''}</button>`;
+    // a click opens the task's modal (index.html): the card is a summary, so no tooltip repeats its text; sel = the open task
+    const more = k.detail ? '<span class="kmore">+ details</span>' : '';
+    return `<button type="button" class="kc ${k.col}${k.bad ? ' bad' : ''}${sel && sel.key === k.key ? ' sel' : ''}" data-task="${esc(k.key)}" aria-haspopup="dialog" aria-label="Open task ${esc(k.id || k.key)}" aria-describedby="${did}"><div class="top"><span class="kind k-${kc}" title="${esc(k.section)}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span>${k.agent && k.col !== 'done' ? `<span class="kav" title="${esc(k.agent)}">${esc(initials(k.agent))}</span>` : ''}<span class="kopen" aria-hidden="true">⤢</span></div>${k.time.measured != null ? `<div class="ktime measured" title="measured from the agents' task marks (task.sh)${k.time.measuredFlows ? `: ${esc(Object.entries(k.time.measuredFlows).map(([f, ms]) => `${FLOW_LABEL[f] || f} ${fmtDur(ms)}`).join(' · '))}` : ''}">⏱ ${fmtDur(k.time.measured)}</div>`
+      : k.time.own || k.time.shared ? `<div class="ktime" title="no task marks: own = rounds that cite only this task · shared = rounds that cite it with other tasks (shown whole)">⏱ ${k.time.own ? fmtDur(k.time.own) : ''}${k.time.own && k.time.shared ? ' + ' : ''}${k.time.shared ? `${fmtDur(k.time.shared)} shared` : ''}</div>` : ''}<div class="x" id="${did}">${esc(taskLine(k))}</div>${meta || fb || more ? `<div class="meta">${meta}${fb}${more}</div>` : ''}</button>`;
   };
   const cols = ['todo', 'doing', 'test', 'done'].map((col) => {
     const [g, label, rule] = COL_HEAD[col], list = b.cards.filter((x) => x.col === col);
     return `<div class="kcol"><div class="kh" title="${esc(rule)}"><span class="g ${col}">${g}</span>${label}<span class="n">${list.length}</span></div>${list.length ? list.map(card).join('') : '<div class="kempty"></div>'}</div>`;
   }).join('');
-  let det = '';
-  if (sel) {
-    const rs = c.runs.filter((r) => sel.runIds.includes(r.id)).sort((a, b) => (a.start || 0) - (b.start || 0));
-    const res = (r) => r.active ? '<span class="ok">running</span>' : r.tests ? testsBadge(r.tests) : `<span class="sub">${esc(r.status || 'finished')}</span>`;
-    const split = (r) => { const t = roundTime(r); return TIME_KINDS.filter(([k2]) => t[k2] >= 30000).map(([k2, l]) => `${l} ${fmtDur(t[k2])}`).join(' · '); };
-    const fl = sel.findings.all.length ? `<div class="kf"><div class="kfh">Review findings</div>${sel.findings.all.map(findingRow).join('')}</div>` : '';
-    det = `<div class="kdet"><div class="h"><span class="kind k-${KIND_CLASSES.includes(sel.kind) ? sel.kind : 'other'}">${esc(sel.kind)}</span><b>${esc(sel.id || '·')}</b><span>${esc(sel.text || '')}</span><button type="button" data-task="${esc(sel.key)}">close</button></div>
-      ${fl}${rs.length ? `<div class="rows">${rs.map((r) => { const n = [...new Set((r.taskIds || []).concat(r.task ? [r.task] : []))].length; return `<div class="r"><span class="sub">${fmtTime(r.start)}</span><b>${esc(r.agent)}</b><span class="d">${esc(r.description || '')}</span><span class="mono">${fmtDur(r.durationMs)}</span>${n > 1 ? `<span class="sub">shared with ${n - 1} task${n > 2 ? 's' : ''}</span>` : ''}${res(r)}</div><div class="r rs"><span class="sub">${esc(split(r))}</span></div>`; }).join('')}</div>` : '<p class="note" style="margin:8px 14px">No round cites this task yet.</p>'}</div>`;
-  }
   const sum = `${b.counts.done} done · ${b.counts.test} test · ${b.counts.doing} doing · ${b.counts.todo} to do`;
   const now = b.now.length ? `<div class="know"><span class="kh2">Now on this change</span>${b.now.map((r) => `<div class="kn"><span class="dot pulse" style="background:var(--ok)"></span><b>${esc(r.agent)}</b><span class="sub">${esc(FLOW_VERB[r.flow] || 'working')}</span><span class="w" title="${esc(r.what)}">${esc(r.what)}</span><span class="sub">${r.taskIds.length ? `cites ${esc(r.taskIds.join(', '))}, not in tasks.md` : 'no task cited'}</span><span class="sub mono" data-since="${r.since}"></span></div>`).join('')}</div>` : '';
-  return `<div class="kbar"><span class="kprog" title="${sum}"><i style="width:${pct(b.counts.done)};background:var(--muted)"></i><i style="width:${pct(b.counts.test)};background:var(--warn)"></i><i style="width:${pct(b.counts.doing)};background:var(--ok)"></i></span><span class="sub">${sum}</span><span class="sub" style="margin-left:auto">click a card for the rounds on it</span></div>
-    ${now}<div class="kboard">${cols}</div>${det}
+  return `<div class="kbar"><span class="kprog" title="${sum}"><i style="width:${pct(b.counts.done)};background:var(--muted)"></i><i style="width:${pct(b.counts.test)};background:var(--warn)"></i><i style="width:${pct(b.counts.doing)};background:var(--ok)"></i></span><span class="sub">${sum}</span><span class="sub" style="margin-left:auto">click a card to see everything about the task</span></div>
+    ${now}<div class="kboard">${cols}</div>
     <p class="legend">To do: not ticked, no running round on it (⊘ = blocked or waiting for a dependency) · Doing: a running round cites it, ticked or not (a review or validation of a ticked task is work on it; a range like 2.1–2.7 counts for each task) · Test: the last round on it ended but it is not ticked yet, or its tests are red · Done: ticked in tasks.md. The badge is the task's section in tasks.md.</p>`;
 }
+// ---- the modal of one task (a <dialog> the page keeps outside the re-rendered tab): everything taskDetail knows, as
+// pure HTML. Same state, same HTML: clocks are data-since (the page timer fills them), the only clock read is the
+// model's, rounded to the minute for an interval still open. Every focusable control has a stable data-fk, so the
+// page can put the focus back after it swaps the content. Everything from tasks.md or a run goes through esc or
+// the page's safe markdown (escape first); the task line gets inline markdown only, the continuation lists too.
+// Controls: data-task-go (go to that task), data-task-close, data-copy, data-view-go="diff", a[data-file].
+const FLOW_SEQ = ['spec', 'build', 'review', 'fix', 'validation', 'integration', 'other'];
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// a markdown line that would become a block other than a list or a paragraph (a heading, a quote, a table, a fence,
+// a rule) gets a zero-width space in front, so it stays plain text
+const flatMd = (s) => String(s || '').replace(/^(?=#{1,6}\s|>|\||```|\s*(?:[-*_]\s*){3,}$)/gm, '\u{200b}');
+export function taskModalParts(change, key, opts = {}) {
+  const at = opts.at != null ? opts.at : Math.floor(Date.now() / 60000) * 60000;
+  const d = taskDetail(change, key, at, opts.seenText != null ? opts.seenText : null);
+  const btn = (fk, label, extra = '', cls = 'tm-btn') => `<button type="button" class="${cls}" data-fk="${esc(fk)}"${extra}>${label}</button>`;
+  const go = (fk, label, to, aria) => (to ? btn(fk, label, ` data-task-go="${esc(to)}" aria-label="${aria}"`) : btn(fk, label, ` disabled aria-label="${aria}"`));
+  const close = btn('close', 'close ✕', ' data-task-close aria-label="Close task"');
+  const sec = (id, title, count, body, cls = '') => `<section class="tm-sec${cls ? ` ${cls}` : ''}" data-part="${id}"><h3>${title}${count != null ? `<span class="n">${count}</span>` : ''}</h3>${body}</section>`;
+  if (!d.found) {
+    return { head: `<header class="tm-h" data-part="head"><div class="tm-top"><h2 class="tm-title" id="taskdlg-title">Task <b>${esc(key)}</b></h2><span class="tm-nav">${go('prev', '← prev', null, 'Previous task')}${go('next', 'next →', null, 'Next task')}${close}</span></div></header>`, body: [['gone', '<p class="note tm-gone" data-part="gone">This task is no longer in tasks.md.</p>']], foot: '' };
+  }
+  const k = d.card, kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
+  const [colGlyph, colLabel] = COL_HEAD[k.col];
+  const state = taskStatusHtml(k) || '<span class="sub">not started</span>';
+  const copyValue = `${k.id && !String(k.text).startsWith(k.id) ? `${k.id} ` : ''}${k.text}${k.detail ? `\n${k.detail}` : ''}`;
+  const head = `<header class="tm-h" data-part="head"><div class="tm-top"><span class="kind k-${kc}" title="${esc(k.section)}">${esc(k.kind)}</span><h2 class="tm-title" id="taskdlg-title">Task <b>${esc(k.id || k.key)}</b></h2>
+      <span class="tm-nav"><span class="sub tm-pos">${d.index} of ${d.total}</span>${go('prev', '← prev', d.prev, 'Previous task')}${go('next', 'next →', d.next, 'Next task')}${btn('copytext', 'copy text', ` data-copy="${esc(copyValue)}" aria-label="Copy the task text"`)}${close}</span></div>
+      <div class="tm-meta"><span class="tm-col ${k.col}${k.bad ? ' bad' : ''}"><span class="g ${k.col}" aria-hidden="true">${colGlyph}</span>${colLabel}</span>${k.section ? `<span class="sub">${esc(k.section)}</span>` : ''}<span class="tm-state">${state}</span></div></header>`;
+  // the text: the line without its id (the title says it), inline markdown; the continuation with lists
+  const line = taskLine(k);
+  const text = sec('text', 'Description', null, `<div class="tm-md"><p class="tm-line">${mdInline(line)}</p>${k.detail ? mdToHtml(flatMd(k.detail)) : ''}</div>${k.detailCut ? `<p class="note warn tm-cut">Cut at 4000 characters: <a href="${fileUrl(change.id, 'tasks.md')}" data-file="tasks.md" data-fk="file:tasks.md">the rest is in tasks.md</a></p>` : ''}${d.dupes > 1 ? `<p class="note warn tm-dupe">${d.dupes} tasks in tasks.md have the id ${esc(k.id)}; this is the first one.</p>` : ''}${k.id ? '' : '<p class="note tm-noid">This task has no id, so rounds, marks and findings cannot cite it.</p>'}`, 'tm-text');
+  const depBtn = (x, fk) => (x.known ? `<button type="button" class="tm-dep${x.done ? ' done' : ''}" data-fk="${fk}:${esc(x.id)}" data-task-go="${esc(x.id)}"><span class="g">${x.done ? '✓' : '○'}</span>${esc(x.id)}<span class="sub">${x.done ? 'done' : 'not done'}</span></button>`
+    : `<span class="tm-dep out" title="not a task of this change"><span class="g">⊘</span>${esc(x.id)}<span class="sub">outside this change</span></span>`);
+  const depSec = d.deps.length ? sec('dep', 'Depends on', d.deps.length, `<div class="tm-deps">${d.deps.map((x) => depBtn(x, 'dep')).join('')}</div>`) : '';
+  const bySec = (d.neededBy.length ? sec('by', 'Needed by', d.neededBy.length, `<div class="tm-deps">${d.neededBy.map((x) => depBtn({ id: x.id, done: x.done, known: true }, 'by')).join('')}</div>`) : '');
+  // time, agents, cost and rounds only when a round or a mark is on the task; otherwise one line
+  const t = d.time, worked = d.rounds.length > 0 || t.measured != null;
+  // time of something still running is never in the HTML as a number that grows: live() writes the closed part and the
+  // page timer adds the running part (data-live="base:n:sum of starts" = base + n*now - sum), so two polls give the same HTML
+  const live = (total, items) => {
+    if (!items.length) return fmtDur(total);
+    const base = total - items.reduce((n, x) => n + x.cur, 0);
+    return `<span data-live="${base}:${items.length}:${items.reduce((n, x) => n + x.from, 0)}">${fmtDur(base)}</span>`;
+  };
+  const openIvs = d.live.open, openRuns = (mineOnly) => d.live.runs.filter((r) => r.mine === mineOnly);
+  const flows = t.flows ? Object.entries(t.flows).sort((a, b2) => FLOW_SEQ.indexOf(a[0]) - FLOW_SEQ.indexOf(b2[0])).map(([f, ms]) => `${esc(FLOW_LABEL[f] || f)} ${live(ms, openIvs.filter((v) => (v.flow || 'other') === f))}`).join(' · ') : '';
+  const span = d.first ? `<div class="sub">first start ${fmtTime(d.first)} · ${d.running ? '<span class="ok">running now</span>' : `last end ${d.last ? fmtTime(d.last) : '—'}`}</div>` : '';
+  const timeSec = t.measured != null ? sec('time', 'Time', null, `<div class="tm-big"><b>${live(t.measured, openIvs)}</b> measured from the agents' task marks${flows ? `<div class="sub">${flows}</div>` : ''}</div>${span}`)
+    : sec('time', 'Time', null, `<div class="tm-big">${t.own || openRuns(true).length ? `<b>${live(t.own, openRuns(true))}</b> own` : ''}${(t.own || openRuns(true).length) && (t.shared || openRuns(false).length) ? ' · ' : ''}${t.shared || openRuns(false).length ? `<b>${live(t.shared, openRuns(false))}</b> shared <span class="sub">(${plural(t.sharedRounds, 'round')} with other tasks, shown whole)</span>` : ''}${!t.own && !t.shared && !d.live.runs.length ? '<span class="sub">no duration yet</span>' : ''}<div class="sub">no task marks: own = rounds that cite only this task</div></div>${span}`);
+  const agentsSec = d.agents.length ? sec('agents', 'Agents', d.agents.length, `<div class="tm-ag">${d.agents.map((a) => `<span class="tm-agent"><b>${esc(a.agent)}</b> <span class="sub">${plural(a.rounds, 'round')}${a.ms != null ? ` · ${live(a.ms, openIvs.filter((v) => v.agent === a.agent))} measured` : ''}</span></span>`).join('')}</div>`) : '';
+  const usd = (n) => (n >= 0.01 && n < 100 ? `$${n.toFixed(2)}` : fmtUsd(n));   // $1.00, not $1: two decimals so own and shared line up
+  const costLine = (label, c, shared) => (c.rounds ? `<div class="tm-cost"><span class="lbl">${label}</span><b${c.unpriced >= c.rounds ? ' class="tm-nop" title="no round of this bucket has a known price"' : ''}>${c.unpriced >= c.rounds ? '—' : usd(c.usd)}</b>${shared ? ' <span class="sub">shown whole</span>' : ''} · ${fmtTok(c.fresh)} fresh · ${fmtTok(c.cached)} cache read · <span class="sub">${plural(c.rounds, 'round')}${c.unpriced ? ` · ${plural(c.unpriced, 'round')} without a price` : ''}</span></div>` : '');
+  const known = d.cost && [d.cost.own, d.cost.shared].some((c) => c.usd > 0 || c.fresh || c.cached);
+  const costSec = known ? sec('cost', 'Cost and tokens', null, `${costLine('own', d.cost.own, false)}${costLine('shared', d.cost.shared, true)}<div class="sub">estimated at list price; a shared round is shown whole, never divided</div>`) : '';
+  const res = (r) => (r.active ? '<span class="ok">running</span>' : r.tests ? testsBadge(r.tests) : `<span class="sub">${esc(r.status || 'finished')}</span>`);
+  const split = (rt) => TIME_KINDS.filter(([k2]) => rt[k2] >= 30000).map(([k2, l]) => `${l} ${fmtDur(rt[k2])}`).join(' · ');
+  const roundsSec = d.rounds.length ? sec('rounds', 'Rounds', d.rounds.length, `<div class="tm-rows">${d.rounds.map(({ run: r, tasks, time }) => `<div class="tm-r"><span class="sub">${fmtTime(r.start)}</span><b>${esc(r.agent)}</b><span class="d">${esc(r.description || '')}</span><span class="mono"${r.active ? ` data-run-start="${r.start}"` : ''}>${r.active ? '' : fmtDur(r.durationMs)}</span>${tasks > 1 ? `<span class="sub">shared with ${plural(tasks - 1, 'task')}</span>` : ''}${res(r)}${!r.active && split(time) ? `<span class="sub tm-split">${esc(split(time))}</span>` : ''}</div>`).join('')}</div>`) : '';
+  const fnd = d.findings.list.length ? sec('findings', 'Review findings', d.findings.list.length, d.findings.list.map(findingRow).join('')) : '';
+  const commits = d.commits.length ? sec('commits', 'Commits', d.commits.length, `<div class="tm-commits">${d.commits.map((sha) => `<span class="tm-commit"><code>${esc(sha)}</code>${btn(`copy:${sha}`, 'copy', ` data-copy="${esc(sha)}" aria-label="Copy ${esc(sha)}"`, 'lnk')}</span>`).join('')}${btn('diff', 'open Diff', ' data-view-go="diff"', 'lnk')}</div>`) : '';
+  const none = '<section class="tm-sec" data-part="none"><p class="note">No round cites this task yet.</p></section>';
+  const secs = worked ? [['text', text], ['dep', depSec], ['by', bySec], ['time', timeSec], ['agents', agentsSec], ['cost', costSec], ['findings', fnd], ['rounds', roundsSec], ['commits', commits]]
+    : [['text', text], ['dep', depSec], ['by', bySec], ['none', none], ['findings', fnd], ['commits', commits]];
+  return { head, body: secs.filter(([, h]) => h), foot: `<footer class="tm-f sub" data-part="foot">esc close · ← → or K J previous / next · from tasks.md${k.section ? `, ${esc(k.section)}` : ''}</footer>` };
+}
+// the parts as one document: .tm > header, .tm-body > the sections, footer
+export const modalHtml = (p) => `<div class="tm">${p.head}<div class="tm-body">${p.body.map(([, h]) => h).join('')}</div>${p.foot}</div>`;
+export const taskModalHtml = (change, key, opts = {}) => modalHtml(taskModalParts(change, key, opts));
+// what changed between two renders of the modal, so the page replaces only that (a selection, the scroll and the focus
+// inside a part that did not change survive the refresh). { rebuild: true } when the frame differs (a task that is gone
+// has no footer); else { head, foot: changed?, body: [{ id, op: keep | replace | add, html }], removed: [ids] }
+export function diffParts(a, b) {
+  if (!a || !b || !!a.foot !== !!b.foot) return { rebuild: true };
+  const old = new Map(a.body), now = new Set(b.body.map(([id]) => id));
+  return { rebuild: false, head: a.head !== b.head, foot: a.foot !== b.foot,
+    body: b.body.map(([id, html]) => ({ id, html, op: !old.has(id) ? 'add' : old.get(id) === html ? 'keep' : 'replace' })),
+    removed: a.body.map(([id]) => id).filter((id) => !now.has(id)) };
+}
+
 // ---- time of a change (sub-tab Time): by stage, what the minutes went to inside each, and by task
 export const FLOW_LABEL = { spec: 'spec', build: 'development', review: 'review', fix: 'fixes', validation: 'validation', integration: 'integration', other: 'other' };
 export function timeHtml(c) {
@@ -182,10 +271,11 @@ export function overviewHtml(c, filter, main, mainLive) {
   const b = taskBoard(c);
   const COLG = { todo: '○', doing: '●', test: '◐', done: '✓' };
   const tasks = b.total ? `<section class="ov-sec"><div class="ov-h">Tasks <b>${b.counts.done}/${b.total}</b><button type="button" class="lnk" data-view-go="tasks">open the board</button></div>
-    <div class="ov-tasks">${b.cards.map((k) => {
+    <div class="ov-tasks">${b.cards.map((k, n) => {
+      const did = descId('o', c.id, n);
       const kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
       const who = k.col === 'doing' ? `<span class="ok">● ${esc(k.agent || '?')}</span>` : k.blocked ? `<span class="warn">⊘ ${k.waits.length ? esc(k.waits.join(', ')) : 'blocked'}</span>` : k.col === 'test' && k.bad ? '<span class="bad">tests ✗</span>' : k.time.measured != null ? `<span class="sub">⏱ ${fmtDur(k.time.measured)}</span>` : '';
-      return `<div class="ov-t ${k.col}"><span class="g">${COLG[k.col]}</span><span class="kind k-${kc}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span><span class="x" title="${esc(k.text || '')}">${esc(String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, ''))}</span>${findingsBadge(k)}${who}</div>`;
+      return `<button type="button" class="ov-t ${k.col}" data-task="${esc(k.key)}" aria-haspopup="dialog" aria-label="Open task ${esc(k.id || k.key)}" aria-describedby="${did}"><span class="g">${COLG[k.col]}</span><span class="kind k-${kc}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span><span class="x" id="${did}">${esc(taskLine(k))}</span>${findingsBadge(k)}${who}</button>`;
     }).join('')}</div></section>` : '';
   const cur = c.trail && (c.trail.steps || []).find((s2) => s2.state === 'active');
   const w = c.waiting;

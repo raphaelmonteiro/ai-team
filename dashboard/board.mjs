@@ -1,6 +1,6 @@
 // ai-team — change board rules (pure, no dependencies).
 //
-//   parseTasks      tasks.md → header, tasks (id, section, depends on)
+//   parseTasks      tasks.md → header, tasks (id, section, depends on, whole text, detail, commits)
 //   waitingFor      "waiting for what", by heuristic, always with the rule that fired
 //   splitChanges    in progress / blocked / pending / latest done
 //   inferStage      stage of an agent run, from the prompt and the description
@@ -23,34 +23,78 @@ const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // deps: { ids: ['1.2'], unknown: false }. "—" or absence = no dependency;
 // any item that is not a task id (e.g. another change) marks unknown.
 export function parseDeps(line) {
+  const { ids, outside } = depParts(line);
+  return { ids, unknown: outside.length > 0 };
+}
+// the same reading with the names of what is not a task id (another change): the detail shows them as text
+function depParts(line) {
   const m = line.match(/<!--\s*depends on:\s*([^>]*?)\s*-->/i);
-  if (!m) return { ids: [], unknown: false };
+  if (!m) return { ids: [], outside: [] };
   const raw = m[1].trim();
-  if (!raw || /^[—–-]+$/.test(raw)) return { ids: [], unknown: false };
-  const ids = []; let unknown = false;
-  for (const part of raw.split(',').map((x) => x.trim()).filter(Boolean)) {
-    if (TASK_ID.test(part)) ids.push(part); else unknown = true;
-  }
-  return { ids, unknown };
+  if (!raw || /^[—–-]+$/.test(raw)) return { ids: [], outside: [] };
+  const ids = [], outside = [];
+  for (const part of raw.split(',').map((x) => x.trim()).filter(Boolean)) (TASK_ID.test(part) ? ids : outside).push(part);
+  return { ids, outside };
 }
 
-export function parseTasks(text) {
-  const lines = String(text || '').split('\n');
+// One pass over tasks.md for everything that hangs off a task line, so each rule has a single source:
+//   - the header (lines before the first "## "), the section of each task, its text (the whole line, no cut);
+//   - detail: the continuation under the task (indented lines and sub-items without a checkbox; a blank line
+//     followed by an indented one continues, anything else ends it; marker-only lines and sub-tasks do not count),
+//     the common indentation removed, cut at DETAIL_MAX (detailCut);
+//   - commits: the SHAs of the "<!-- commits: ... -->" marker right under the task (a blank line in between makes
+//     it the section's, and a heading ends the task); commitTasks and parseTasks read the same rule.
+export const DETAIL_MAX = 4000;
+const TASK_LINE = /^\s*[-*]\s*\[( |x|X)\]\s*(?:(\d+\.\d+[a-z]?)\b)?/;
+const COMMITS_MARK = /<!--\s*commits:\s*([^>]*?)-->/;
+const SHA = /^[0-9a-f]{6,40}$/i;
+function dedent(lines) {
+  const ind = (l) => l.length - l.trimStart().length;
+  const min = Math.min(...lines.filter((l) => l.trim()).map(ind));
+  return lines.map((l) => (l.trim() ? l.slice(min) : '').trimEnd());
+}
+function scanTasks(text) {
   const headerLines = [];
   const tasks = [];
   let section = null, seenSection = false;
-  for (const line of lines) {
+  let cur = null, open = false, gap = false, blanks = 0, lines = [];
+  const finish = () => {
+    if (!cur) return;
+    let d = lines.length ? dedent(lines).join('\n') : '', cut = false;
+    if (d.length > DETAIL_MAX) { d = d.slice(0, DETAIL_MAX); cut = true; }
+    cur.detail = d; cur.detailCut = cut;
+  };
+  for (const line of String(text || '').split('\n')) {
     const h = line.match(/^##\s*(\d)\.\s*(.+)/);
-    if (h) { section = norm(h[2]); seenSection = true; continue; }
-    if (/^##\s/.test(line)) seenSection = true;
+    if (h) { section = norm(h[2]); seenSection = true; }
+    else if (/^##\s/.test(line)) seenSection = true;
     if (!seenSection) headerLines.push(line);
-    const t = line.match(/^\s*[-*]\s*\[( |x|X)\]\s*(?:(\d+\.\d+[a-z]?)\b)?/);
-    if (!t) continue;
-    tasks.push({ id: t[2] || null, done: t[1] !== ' ', section, blocked: /\bblocked\b/i.test(line), deps: parseDeps(line),
-      text: norm(line.replace(/<!--.*?-->/g, '').replace(/^\s*[-*]\s*\[.\]\s*/, '')).slice(0, 140) });
+    if (/^#/.test(line)) { finish(); cur = null; open = false; continue; }
+    const t = TASK_LINE.exec(line);
+    if (t) {
+      finish();
+      cur = { id: t[2] || null, done: t[1] !== ' ', section, blocked: /\bblocked\b/i.test(line), deps: parseDeps(line), outside: depParts(line).outside,
+        text: norm(line.replace(/<!--.*?-->/g, '').replace(/^\s*[-*]\s*\[.\]\s*/, '')), detail: '', detailCut: false, commits: [] };
+      tasks.push(cur); open = true; gap = false; blanks = 0; lines = [];
+      continue;
+    }
+    if (!line.trim()) { gap = true; if (open) blanks++; continue; }
+    if (!cur) continue;
+    const c = COMMITS_MARK.exec(line);
+    if (c && !gap) for (const sha of c[1].split(/\s+/).filter((x) => SHA.test(x))) if (!cur.commits.includes(sha)) cur.commits.push(sha);
+    if (!open) continue;
+    if (!/^[ \t]/.test(line)) { open = false; continue; }
+    const body = line.replace(/<!--.*?-->/g, '').trimEnd();
+    if (!body.trim()) continue;   // a marker-only line is neither text nor a break
+    if (lines.length) for (; blanks > 0; blanks--) lines.push('');
+    blanks = 0;
+    lines.push(body);
   }
+  finish();
   return { header: headerLines.join('\n'), tasks };
 }
+
+export const parseTasks = scanTasks;
 
 // ---------------------------------------------------------------------------
 // "waiting for what"
@@ -371,15 +415,7 @@ export function parseDeclaredState(header) {
 const FINDING = /^-\s+(R\d+)\s+·\s+(.+?)(?::(\d+(?:\s*[-–]\s*\d+)?))?\s+·\s+category:\s*([^·]+?)\s+·\s+severity:\s*([^·]+?)\s+·\s+owner:\s*([^·]+?)\s+·\s+commit\s+([0-9a-f]{6,40})(?:\s+·\s+task\s+([0-9]+\.[0-9]+[a-z]?|—|-))?\s*$/i;
 export function commitTasks(tasksText) {
   const map = new Map();
-  let task = null, gap = false;
-  for (const line of String(tasksText || '').split('\n')) {
-    const t = /^\s*[-*]\s*\[[ xX]\]\s*(\d+\.\d+[a-z]?)\b/.exec(line);
-    if (t) { task = t[1]; gap = false; continue; }
-    if (/^\s*$/.test(line)) { gap = true; continue; }
-    if (/^#/.test(line)) { task = null; continue; }
-    const c = /<!--\s*commits:\s*([^>]*?)-->/.exec(line);
-    if (c && task && !gap) for (const sha of c[1].split(/\s+/).filter((x) => /^[0-9a-f]{6,40}$/i.test(x))) if (!map.has(sha)) map.set(sha, task);
-  }
+  for (const t of scanTasks(tasksText).tasks) if (t.id) for (const sha of t.commits) if (!map.has(sha)) map.set(sha, t.id);
   return map;
 }
 export function appliedIds(...texts) {

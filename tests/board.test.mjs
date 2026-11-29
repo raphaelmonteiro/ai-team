@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { parseTasks, waitingFor, splitChanges, inferStage, changeFiles, resolveChangeFile, parseChangePath, changesBase, changeDir } from '../dashboard/board.mjs';
+import { parseTasks, commitTasks, waitingFor, splitChanges, inferStage, changeFiles, resolveChangeFile, parseChangePath, changesBase, changeDir } from '../dashboard/board.mjs';
 import { collect, changeMatcher } from '../dashboard/collect.mjs';
 const wait = (tasksMd, extra = {}) => {
   const p = parseTasks(tasksMd);
@@ -206,6 +206,71 @@ try {
     fs.writeFileSync(path.join(tmp, '.claude', 'ai-team.conf'), "OPENSPEC_HOME='.ai-team'\n");
     assert.equal(changesBase(tmp), path.join(tmp, '.ai-team', 'openspec', 'changes'));
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// --- parseTasks: the whole line, the continuation and the commits under the task -------------------------------
+{
+  const words = Array.from({ length: 100 }, (_, i) => `word${String(i).padStart(3, '0')}`).join(' ');   // 799 chars, ends in "word099"
+  const long = parseTasks(`## 2. Frontend\n- [ ] 2.3 ${words} <!-- depends on: 2.1 -->\n`).tasks[0];
+  assert.equal(long.text, `2.3 ${words}`, 'no 140-character cut');
+  assert.ok(long.text.length > 600 && long.text.endsWith('word099'), 'ends on the last word');
+  assert.doesNotMatch(long.text, /<!--|depends on/, 'the marker is not text');
+  assert.deepEqual(long.deps.ids, ['2.1']);
+
+  const raw = '- [ ] 1.1 run <script>alert(1)</script> & "quotes" and `code`';
+  assert.equal(parseTasks(raw).tasks[0].text, '1.1 run <script>alert(1)</script> & "quotes" and `code`', 'raw: escaping is the builder\'s job');
+
+  // indented lines and sub-items, in order, the common indentation removed
+  let t = parseTasks('- [ ] 0.1 Parser\n  Rule: no cut.\n  - case A\n    - nested\n- [ ] 0.2 next\n').tasks;
+  assert.equal(t[0].detail, 'Rule: no cut.\n- case A\n  - nested');
+  assert.equal(t[0].detailCut, false);
+  assert.equal(t[1].detail, '', 'the next task starts its own');
+  assert.equal(parseTasks('- [ ] 0.1 a\n\tTabbed line\n').tasks[0].detail, 'Tabbed line');
+
+  // a marker line and a sub-checkbox are not detail; the sub-task is a task of its own
+  t = parseTasks('- [x] 0.1 a\n  <!-- commits: abc1234 -->\n  - [ ] 0.1a sub\n').tasks;
+  assert.equal(t[0].detail, '', 'marker-only and sub-checkbox lines stay out');
+  assert.deepEqual(t.map((x) => x.id), ['0.1', '0.1a']);
+  assert.deepEqual(t[0].commits, ['abc1234'], 'the indented marker still names its commits');
+  assert.equal(parseTasks('- [ ] 0.1 a\n  text <!-- note --> kept\n').tasks[0].detail, 'text  kept', 'a marker inside a line is cut out of it');
+
+  // a blank line then an indented one continues (the break is kept); then a flush-left line ends it
+  t = parseTasks('- [ ] 0.1 a\n  first\n\n  second\n\nNote of the section.\n  indented after the note\n').tasks;
+  assert.equal(t[0].detail, 'first\n\nsecond', 'the blank line is a break; the unindented line closes the detail');
+  // a blank line then a flush-left paragraph: nothing
+  assert.equal(parseTasks('- [ ] 0.2 b\n\nSection note.\n').tasks[0].detail, '');
+  // blank, marker-only line, then indented text: still the same paragraph run
+  assert.equal(parseTasks('- [ ] 0.1 a\n\n  <!-- x -->\n  after\n').tasks[0].detail, 'after', 'a blank line before the first line is no break, and marker-only lines are not content');
+  // a heading ends it
+  t = parseTasks('## 1. A\n- [ ] 1.1 a\n  one\n## 2. B\n  two\n- [ ] 2.1 b\n').tasks;
+  assert.equal(t[0].detail, 'one'); assert.equal(t[1].detail, '');
+  // a task with nothing under it, last line without a newline
+  assert.equal(parseTasks('- [ ] 9.9 last').tasks[0].detail, '');
+
+  // over the limit: cut at 4000 and flagged
+  const huge = Array.from({ length: 120 }, (_, i) => `  line ${String(i).padStart(3, '0')} ${'x'.repeat(42)}`).join('\n');   // ~6000 chars
+  t = parseTasks(`- [ ] 3.1 big\n${huge}\n`).tasks[0];
+  assert.equal(t.detail.length, 4000); assert.equal(t.detailCut, true);
+  assert.ok(t.detail.startsWith('line 000'), 'starts at the dedented text');
+  const exact = parseTasks(`- [ ] 3.1 big\n  ${'y'.repeat(4000)}\n`).tasks[0];
+  assert.equal(exact.detail.length, 4000); assert.equal(exact.detailCut, false, 'exactly the limit is not a cut');
+
+  // commits: right under the task, also after its continuation; after a blank line they belong to the section
+  t = parseTasks('- [x] 2.2 b\n<!-- commits: bbb2222 eee5555 -->\n- [x] 2.3 c\n  more\n  <!-- commits: ccc3333 -->\n\n<!-- commits: aaa1111 -->\n').tasks;
+  assert.deepEqual(t[0].commits, ['bbb2222', 'eee5555']);
+  assert.deepEqual(t[1].commits, ['ccc3333']);
+  assert.equal(t[1].detail, 'more');
+  assert.ok(!t.some((x) => x.commits.includes('aaa1111')), 'the section marker is no task\'s');
+  assert.deepEqual(parseTasks('- [x] 1.1 a\n<!-- commits: zzz not-a-sha abc1234 -->\n').tasks[0].commits, ['abc1234'], 'only SHAs');
+  assert.deepEqual(parseTasks('# T\n- [x] 1.1 a\n# Next\n<!-- commits: abc1234 -->\n').tasks[0].commits, [], 'a heading ends the task');
+  // dependencies outside the change keep their names (the detail shows them as text)
+  t = parseTasks('- [ ] 1.1 a <!-- depends on: 1.0, other-change, 9.9 -->\n- [ ] 1.2 b\n').tasks;
+  assert.deepEqual([t[0].deps, t[0].outside, t[1].outside], [{ ids: ['1.0', '9.9'], unknown: true }, ['other-change'], []]);
+  // one rule: commitTasks reads the same scan
+  const md = '- [x] 1.1 a\n<!-- commits: abc1234 -->\n- [x] 1.2 b\n\n<!-- commits: def5678 -->\n';
+  assert.deepEqual([...commitTasks(md)], [['abc1234', '1.1']]);
+  // a commits marker under a task without an id belongs to that task: ignored, never given to the previous task with an id
+  assert.deepEqual([...commitTasks('- [x] 1.1 a\n- [x] no id here\n<!-- commits: abc1234 -->\n')], [], 'a marker under an id-less task is ignored');
 }
 
 console.log('✓ board: board ok');
