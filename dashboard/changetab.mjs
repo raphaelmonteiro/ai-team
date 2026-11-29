@@ -108,11 +108,12 @@ export function tasksHtml(c, taskSel = null) {
   const sel = taskSel ? b.cards.find((x) => x.key === taskSel) : null;
   const pct = (n) => `${(100 * n / b.total).toFixed(1)}%`;
   const card = (k) => {
-    const meta = k.col === 'doing' ? `<span class="ok">● ${esc(k.agent || '?')} ${esc(FLOW_VERB[k.flow] || 'working')} · <span data-since="${k.since}"></span></span>${k.ticked ? ' · ✓ ticked' : ''}`
+    // every item is its own element (class mi, nowrap in the page): the line wraps only between items and the "+ details" marker is a flex sibling, never glued to a text node
+    const meta = k.col === 'doing' ? `<span class="ok mi">● ${esc(k.agent || '?')} ${esc(FLOW_VERB[k.flow] || 'working')}</span><span class="ok mi" data-since="${k.since}"></span>${k.ticked ? '<span class="mi">✓ ticked</span>' : ''}`
       : k.col === 'test' ? (k.bad ? `<span class="bad">tests ✗ ${k.tests && k.tests.failed ? `${k.tests.failed} failed` : 'failed'}${k.agent ? ` · ${esc(k.agent)}` : ''}</span>` : `<span class="warn">ended ${fmtTime(k.endedAt)} · not ticked yet</span>`)
       : k.col === 'todo' && k.blocked ? `<span class="warn">⊘ ${k.waits.length ? `waits for ${esc(k.waits.join(', '))}` : 'blocked'}</span>`
       : k.col === 'todo' && k.queued ? `<span class="sub" title="cited by the running round, not started yet (the agent marks each task it starts)">◷ next in ${esc(k.queued)}'s round</span>`
-      : k.col === 'done' ? '✓ ticked' : '';
+      : k.col === 'done' ? '<span class="mi">✓ ticked</span>' : '';
     const kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
     const fb = findingsBadge(k);
     // a click opens the task's modal (index.html): the card is a summary, so no tooltip repeats its text; sel = the open task
@@ -178,7 +179,7 @@ export function taskModalHtml(change, key, opts = {}) {
     : sec('Time', null, `<div class="tm-big">${t.own ? `<b>${fmtDur(t.own)}</b> own` : ''}${t.own && t.shared ? ' · ' : ''}${t.shared ? `<b>${fmtDur(t.shared)}</b> shared <span class="sub">(${plural(t.sharedRounds, 'round')} with other tasks, shown whole)</span>` : ''}${!t.own && !t.shared ? '<span class="sub">no duration yet</span>' : ''}<div class="sub">no task marks: own = rounds that cite only this task</div></div>${span}`);
   const agentsSec = d.agents.length ? sec('Agents', d.agents.length, `<div class="tm-ag">${d.agents.map((a) => `<span class="tm-agent"><b>${esc(a.agent)}</b> <span class="sub">${plural(a.rounds, 'round')}${a.ms != null ? ` · ${fmtDur(a.ms)} measured` : ''}</span></span>`).join('')}</div>`) : '';
   const usd = (n) => (n >= 0.01 && n < 100 ? `$${n.toFixed(2)}` : fmtUsd(n));   // $1.00, not $1: two decimals so own and shared line up
-  const costLine = (label, c, shared) => (c.rounds ? `<div class="tm-cost"><span class="lbl">${label}</span><b>${usd(c.usd)}</b>${shared ? ' <span class="sub">shown whole</span>' : ''} · ${fmtTok(c.fresh)} fresh · ${fmtTok(c.cached)} cache read <span class="sub">${plural(c.rounds, 'round')}${c.unpriced ? ` · ${plural(c.unpriced, 'round')} without a price` : ''}</span></div>` : '');
+  const costLine = (label, c, shared) => (c.rounds ? `<div class="tm-cost"><span class="lbl">${label}</span><b${c.unpriced >= c.rounds ? ' class="tm-nop" title="no round of this bucket has a known price"' : ''}>${c.unpriced >= c.rounds ? '—' : usd(c.usd)}</b>${shared ? ' <span class="sub">shown whole</span>' : ''} · ${fmtTok(c.fresh)} fresh · ${fmtTok(c.cached)} cache read · <span class="sub">${plural(c.rounds, 'round')}${c.unpriced ? ` · ${plural(c.unpriced, 'round')} without a price` : ''}</span></div>` : '');
   const known = d.cost && [d.cost.own, d.cost.shared].some((c) => c.usd > 0 || c.fresh || c.cached);
   const costSec = known ? sec('Cost and tokens', null, `${costLine('own', d.cost.own, false)}${costLine('shared', d.cost.shared, true)}<div class="sub">estimated at list price; a shared round is shown whole, never divided</div>`) : '';
   const res = (r) => (r.active ? '<span class="ok">running</span>' : r.tests ? testsBadge(r.tests) : `<span class="sub">${esc(r.status || 'finished')}</span>`);

@@ -152,6 +152,12 @@ assert.equal(changeLabel('adhoc:x'), 'ad-hoc · x'); assert.equal(changeLabel(nu
     assert.deepEqual(heads(html(c, '2.3')).filter((x) => /Cost/.test(x)), [], 'no known value: no section');
     assert.deepEqual(heads(html(C({ runs: [R('a', 'builder', { taskIds: ['2.3'], usd: null, tokenSplit: { fresh: 5, cached: 0 } }), R('b', 'builder', { taskIds: ['2.3'], usd: null })] }), '2.3')).filter((x) => /Cost/.test(x)).length, 1);
     assert.match(html(C({ runs: [R('a', 'builder', { taskIds: ['2.3'], usd: null, tokenSplit: { fresh: 5, cached: 0 } }), R('b', 'builder', { taskIds: ['2.3'], usd: null })] }), '2.3'), /2 rounds without a price/); }
+  // PV-13: a bucket with no priced round shows a dash, never a zero nobody measured; the round count is its own item
+  { const h = html(C({ runs: [R('a', 'builder', { taskIds: ['2.3', '2.4'], usd: null, tokenSplit: { fresh: 256000, cached: 3620000 } })] }), '2.3');
+    assert.match(h, /<span class="lbl">shared<\/span><b class="tm-nop"[^>]*>—<\/b> <span class="sub">shown whole<\/span> · 256k fresh · 3\.62M cache read · <span class="sub">1 round · 1 round without a price<\/span>/);
+    assert.doesNotMatch(h, /<b[^>]*>\$0<\/b>/, 'no invented zero'); }
+  { const h = html(C({ runs: [R('a', 'builder', { taskIds: ['2.3'], usd: 0.4, tokenSplit: { fresh: 10, cached: 100 } }), R('b', 'builder', { start: m(20), end: m(30), taskIds: ['2.3'], usd: null })] }), '2.3');
+    assert.match(h, /<b>\$0\.40<\/b>/, 'one priced round: a real sum, in the usual format'); assert.doesNotMatch(h, /tm-nop/); }
 
   // rounds: oldest first, with the result; all of them, counted in the title; findings open first; commits
   { const c = C({ runs: [R('c', 'reviewer', { start: m(300), end: m(310), flow: 'review', taskIds: ['2.3'], tests: { ok: false, failed: 1 } }), R('a', 'builder', { start: m(0), end: m(10), taskIds: ['2.3'] }), R('b', 'builder', { start: m(100), end: m(110), taskIds: ['2.3'], tests: { ok: true, passed: 4 } })] });
@@ -205,6 +211,12 @@ assert.equal(changeLabel('adhoc:x'), 'ad-hoc · x'); assert.equal(changeLabel(nu
   assert.match(card(h, '#4'), /aria-label="Open task #4"/, 'no id: the key by position');
   // "+ details" only on the card that has a continuation
   assert.match(card(h, '2.1'), /<span class="kmore">\+ details<\/span>/); assert.doesNotMatch(card(h, '2.3'), /\+ details/); assert.doesNotMatch(card(h, '2.4'), /\+ details/);
+  // PV-14: the "+ details" marker is a sibling of the status item (an element), never glued to a text node; each item nowrap
+  { const d = tasksHtml(ch('add-x', { taskList: [T('2.5', { done: true, detail: '- sub item' })], runs: [] }), null);
+    assert.match(card(d, '2.5'), /<div class="meta"><span class="mi">✓ ticked<\/span><span class="kmore">\+ details<\/span><\/div>/);
+    const g = tasksHtml(ch('add-x', { taskList: [T('2.6', { done: true })], runs: [] }), null); assert.match(card(g, '2.6'), /<div class="meta"><span class="mi">✓ ticked<\/span><\/div>/);
+    const dg = tasksHtml(ch('add-x', { taskList: [T('2.7', { done: true, detail: '- x' })], runs: [{ id: 'r', agent: 'builder', flow: 'build', start: 0, end: undefined, active: true, taskIds: ['2.7'], status: 'running', tokenSplit: { fresh: 0, cached: 0 } }] }), null);
+    assert.match(card(dg, '2.7'), /<span class="ok mi">● builder implementing<\/span><span class="ok mi" data-since="0"><\/span><span class="mi">✓ ticked<\/span><span class="kmore">/, 'doing: three items, none a bare text node'); }
   // the bar, and no detail panel under the board (open or not)
   assert.match(h, /click a card to see everything about the task/); assert.doesNotMatch(h, /click a card for the rounds/);
   const open = tasksHtml(c, '2.3');

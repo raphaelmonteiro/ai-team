@@ -424,7 +424,7 @@
   .kc .tid { font: 500 12px var(--mono); color: var(--ink2); }
   .kc .kav { margin-left: auto; width: 20px; height: 20px; border-radius: 4px; border: 1px solid var(--line2); display: inline-flex; align-items: center; justify-content: center; font: 600 9.5px var(--mono); color: var(--ink2); }
   .kc .x { font-size: 12.5px; line-height: 1.4; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .kc .meta { font: 11px var(--mono); color: var(--muted); }
+  .kc .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 8px; font: 11px var(--mono); color: var(--muted); }
   .kc .meta .ok { color: var(--ok); } .kc .meta .warn { color: var(--warn); } .kc .meta .bad { color: var(--bad); }
   .kc .ktime { font: 11px var(--mono); color: var(--muted); } .kc .ktime.measured { color: var(--ink); }
   /* the card is a button that opens the task modal: long words break, and the ⤢ keeps its room, so nothing shifts on hover */
@@ -434,7 +434,7 @@
   .kc .kopen { margin-left: auto; flex: none; width: 14px; text-align: center; font: 12px/1 var(--mono); color: var(--muted); opacity: .35; }
   .kc .kav + .kopen { margin-left: 0; }
   .kc:hover .kopen, .kc:focus-visible .kopen { opacity: 1; color: var(--accent); }
-  .kc .meta .kmore { color: var(--accent); white-space: nowrap; } .kc .meta > .kmore:not(:first-child) { margin-left: 8px; }
+  .kc .meta .kmore, .kc .meta .mi { white-space: nowrap; } .kc .meta .kmore { color: var(--accent); }
   /* task modal (taskModalHtml): a native <dialog>, outside #dbody so the tab re-render never touches it */
   #taskdlg { box-sizing: border-box; width: min(760px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: 0 24px 60px var(--shadow); overflow: hidden; overscroll-behavior: contain; }
   #taskdlg[open] { display: flex; flex-direction: column; animation: tm-in .14s ease-out; }
@@ -443,7 +443,7 @@
   @keyframes tm-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { #taskdlg[open] { animation: none; } }
   #taskdlg :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .tm-h { flex: none; padding: 14px 18px 10px; border-bottom: 1px solid var(--line); background: var(--head); }
+  .tm-h { display: block; position: static; flex: none; padding: 14px 18px 10px; border-bottom: 1px solid var(--line); background: var(--head); }
   .tm-top { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; min-width: 0; }
   .tm-title { margin: 0; font: 600 16px var(--mono); color: var(--ink2); min-width: 0; overflow-wrap: anywhere; } .tm-title b { font-weight: 600; }
   .tm-nav { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -472,6 +472,7 @@
   .tm-big { font-size: 13px; } .tm-big b { font: 600 16px var(--mono); color: var(--ink2); }
   .tm-agent { padding: 2px 10px; border: 1px solid var(--line); border-radius: 4px; font-size: 12.5px; }
   .tm-cost { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 4px; font: 12.5px var(--mono); }
+  .tm-cost .tm-nop { color: var(--muted); }
   .tm-cost .lbl { width: 52px; color: var(--muted); font-family: var(--sans); }
   .tm-rows { display: flex; flex-direction: column; }
   .tm-r { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; } .tm-r:last-child { border-bottom: 0; }
