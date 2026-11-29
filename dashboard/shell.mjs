@@ -304,6 +304,8 @@ export function taskDetail(change, key, at = Date.now(), seenText = null) {
     time: { measured: card.time.measured, flows: card.time.measuredFlows, own: card.time.own, shared: card.time.shared, rounds: rs.length, sharedRounds: rs.filter((r) => !mine(r)).length },
     cost: rs.length ? { own: sum(rs.filter(mine)), shared: sum(rs.filter((r) => !mine(r))) } : null,
     rounds: rs.map((r) => ({ run: r, tasks: roundTasks(r).length, time: roundTime(r) })),
+    // what in the times above is still running (and how much of the totals it is), so a page can draw it from its own clock
+    live: { open: ivs.filter((v) => v.open).map((v) => ({ from: v.from, agent: v.agent, flow: v.flow, cur: v.to - v.from })), runs: rs.filter((r) => r.active).map((r) => ({ from: r.start, cur: r.durationMs || 0, mine: mine(r) })) },
     findings: { list: [...open, ...all.filter((f) => f.status !== 'open')], open: open.length }, commits: card.commits };
 }
 

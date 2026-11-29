@@ -155,49 +155,71 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // a markdown line that would become a block other than a list or a paragraph (a heading, a quote, a table, a fence,
 // a rule) gets a zero-width space in front, so it stays plain text
 const flatMd = (s) => String(s || '').replace(/^(?=#{1,6}\s|>|\||```|\s*(?:[-*_]\s*){3,}$)/gm, '\u{200b}');
-export function taskModalHtml(change, key, opts = {}) {
+export function taskModalParts(change, key, opts = {}) {
   const at = opts.at != null ? opts.at : Math.floor(Date.now() / 60000) * 60000;
   const d = taskDetail(change, key, at, opts.seenText != null ? opts.seenText : null);
   const btn = (fk, label, extra = '', cls = 'tm-btn') => `<button type="button" class="${cls}" data-fk="${esc(fk)}"${extra}>${label}</button>`;
   const go = (fk, label, to, aria) => (to ? btn(fk, label, ` data-task-go="${esc(to)}" aria-label="${aria}"`) : btn(fk, label, ` disabled aria-label="${aria}"`));
   const close = btn('close', 'close ✕', ' data-task-close aria-label="Close task"');
-  const sec = (title, count, body, cls = '') => `<section class="tm-sec${cls ? ` ${cls}` : ''}"><h3>${title}${count != null ? `<span class="n">${count}</span>` : ''}</h3>${body}</section>`;
+  const sec = (id, title, count, body, cls = '') => `<section class="tm-sec${cls ? ` ${cls}` : ''}" data-part="${id}"><h3>${title}${count != null ? `<span class="n">${count}</span>` : ''}</h3>${body}</section>`;
   if (!d.found) {
-    return `<div class="tm"><header class="tm-h"><div class="tm-top"><h2 class="tm-title" id="taskdlg-title">Task <b>${esc(key)}</b></h2><span class="tm-nav">${go('prev', '← prev', null, 'Previous task')}${go('next', 'next →', null, 'Next task')}${close}</span></div></header>
-      <div class="tm-body"><p class="note tm-gone">This task is no longer in tasks.md.</p></div></div>`;
+    return { head: `<header class="tm-h" data-part="head"><div class="tm-top"><h2 class="tm-title" id="taskdlg-title">Task <b>${esc(key)}</b></h2><span class="tm-nav">${go('prev', '← prev', null, 'Previous task')}${go('next', 'next →', null, 'Next task')}${close}</span></div></header>`, body: [['gone', '<p class="note tm-gone" data-part="gone">This task is no longer in tasks.md.</p>']], foot: '' };
   }
   const k = d.card, kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
   const [colGlyph, colLabel] = COL_HEAD[k.col];
   const state = taskStatusHtml(k) || '<span class="sub">not started</span>';
   const copyValue = `${k.id && !String(k.text).startsWith(k.id) ? `${k.id} ` : ''}${k.text}${k.detail ? `\n${k.detail}` : ''}`;
-  const head = `<header class="tm-h"><div class="tm-top"><span class="kind k-${kc}" title="${esc(k.section)}">${esc(k.kind)}</span><h2 class="tm-title" id="taskdlg-title">Task <b>${esc(k.id || k.key)}</b></h2>
+  const head = `<header class="tm-h" data-part="head"><div class="tm-top"><span class="kind k-${kc}" title="${esc(k.section)}">${esc(k.kind)}</span><h2 class="tm-title" id="taskdlg-title">Task <b>${esc(k.id || k.key)}</b></h2>
       <span class="tm-nav"><span class="sub tm-pos">${d.index} of ${d.total}</span>${go('prev', '← prev', d.prev, 'Previous task')}${go('next', 'next →', d.next, 'Next task')}${btn('copytext', 'copy text', ` data-copy="${esc(copyValue)}" aria-label="Copy the task text"`)}${close}</span></div>
       <div class="tm-meta"><span class="tm-col ${k.col}${k.bad ? ' bad' : ''}"><span class="g ${k.col}" aria-hidden="true">${colGlyph}</span>${colLabel}</span>${k.section ? `<span class="sub">${esc(k.section)}</span>` : ''}<span class="tm-state">${state}</span></div></header>`;
   // the text: the line without its id (the title says it), inline markdown; the continuation with lists
   const line = taskLine(k);
-  const text = sec('Description', null, `<div class="tm-md"><p class="tm-line">${mdInline(line)}</p>${k.detail ? mdToHtml(flatMd(k.detail)) : ''}</div>${k.detailCut ? `<p class="note warn tm-cut">Cut at 4000 characters: <a href="${fileUrl(change.id, 'tasks.md')}" data-file="tasks.md" data-fk="file:tasks.md">the rest is in tasks.md</a></p>` : ''}${k.id ? '' : '<p class="note tm-noid">This task has no id, so rounds, marks and findings cannot cite it.</p>'}`, 'tm-text');
+  const text = sec('text', 'Description', null, `<div class="tm-md"><p class="tm-line">${mdInline(line)}</p>${k.detail ? mdToHtml(flatMd(k.detail)) : ''}</div>${k.detailCut ? `<p class="note warn tm-cut">Cut at 4000 characters: <a href="${fileUrl(change.id, 'tasks.md')}" data-file="tasks.md" data-fk="file:tasks.md">the rest is in tasks.md</a></p>` : ''}${k.id ? '' : '<p class="note tm-noid">This task has no id, so rounds, marks and findings cannot cite it.</p>'}`, 'tm-text');
   const depBtn = (x, fk) => (x.known ? `<button type="button" class="tm-dep${x.done ? ' done' : ''}" data-fk="${fk}:${esc(x.id)}" data-task-go="${esc(x.id)}"><span class="g">${x.done ? '✓' : '○'}</span>${esc(x.id)}<span class="sub">${x.done ? 'done' : 'not done'}</span></button>`
     : `<span class="tm-dep out" title="not a task of this change"><span class="g">⊘</span>${esc(x.id)}<span class="sub">outside this change</span></span>`);
-  const deps = (d.deps.length ? sec('Depends on', d.deps.length, `<div class="tm-deps">${d.deps.map((x) => depBtn(x, 'dep')).join('')}</div>`) : '')
-    + (d.neededBy.length ? sec('Needed by', d.neededBy.length, `<div class="tm-deps">${d.neededBy.map((x) => depBtn({ id: x.id, done: x.done, known: true }, 'by')).join('')}</div>`) : '');
+  const depSec = d.deps.length ? sec('dep', 'Depends on', d.deps.length, `<div class="tm-deps">${d.deps.map((x) => depBtn(x, 'dep')).join('')}</div>`) : '';
+  const bySec = (d.neededBy.length ? sec('by', 'Needed by', d.neededBy.length, `<div class="tm-deps">${d.neededBy.map((x) => depBtn({ id: x.id, done: x.done, known: true }, 'by')).join('')}</div>`) : '');
   // time, agents, cost and rounds only when a round or a mark is on the task; otherwise one line
   const t = d.time, worked = d.rounds.length > 0 || t.measured != null;
-  const flows = t.flows ? Object.entries(t.flows).sort((a, b2) => FLOW_SEQ.indexOf(a[0]) - FLOW_SEQ.indexOf(b2[0])).map(([f, ms]) => `${esc(FLOW_LABEL[f] || f)} ${fmtDur(ms)}`).join(' · ') : '';
+  // time of something still running is never in the HTML as a number that grows: live() writes the closed part and the
+  // page timer adds the running part (data-live="base:n:sum of starts" = base + n*now - sum), so two polls give the same HTML
+  const live = (total, items) => {
+    if (!items.length) return fmtDur(total);
+    const base = total - items.reduce((n, x) => n + x.cur, 0);
+    return `<span data-live="${base}:${items.length}:${items.reduce((n, x) => n + x.from, 0)}">${fmtDur(base)}</span>`;
+  };
+  const openIvs = d.live.open, openRuns = (mineOnly) => d.live.runs.filter((r) => r.mine === mineOnly);
+  const flows = t.flows ? Object.entries(t.flows).sort((a, b2) => FLOW_SEQ.indexOf(a[0]) - FLOW_SEQ.indexOf(b2[0])).map(([f, ms]) => `${esc(FLOW_LABEL[f] || f)} ${live(ms, openIvs.filter((v) => (v.flow || 'other') === f))}`).join(' · ') : '';
   const span = d.first ? `<div class="sub">first start ${fmtTime(d.first)} · ${d.running ? '<span class="ok">running now</span>' : `last end ${d.last ? fmtTime(d.last) : '—'}`}</div>` : '';
-  const timeSec = t.measured != null ? sec('Time', null, `<div class="tm-big"><b>${fmtDur(t.measured)}</b> measured from the agents' task marks${flows ? `<div class="sub">${flows}</div>` : ''}</div>${span}`)
-    : sec('Time', null, `<div class="tm-big">${t.own ? `<b>${fmtDur(t.own)}</b> own` : ''}${t.own && t.shared ? ' · ' : ''}${t.shared ? `<b>${fmtDur(t.shared)}</b> shared <span class="sub">(${plural(t.sharedRounds, 'round')} with other tasks, shown whole)</span>` : ''}${!t.own && !t.shared ? '<span class="sub">no duration yet</span>' : ''}<div class="sub">no task marks: own = rounds that cite only this task</div></div>${span}`);
-  const agentsSec = d.agents.length ? sec('Agents', d.agents.length, `<div class="tm-ag">${d.agents.map((a) => `<span class="tm-agent"><b>${esc(a.agent)}</b> <span class="sub">${plural(a.rounds, 'round')}${a.ms != null ? ` · ${fmtDur(a.ms)} measured` : ''}</span></span>`).join('')}</div>`) : '';
+  const timeSec = t.measured != null ? sec('time', 'Time', null, `<div class="tm-big"><b>${live(t.measured, openIvs)}</b> measured from the agents' task marks${flows ? `<div class="sub">${flows}</div>` : ''}</div>${span}`)
+    : sec('time', 'Time', null, `<div class="tm-big">${t.own || openRuns(true).length ? `<b>${live(t.own, openRuns(true))}</b> own` : ''}${(t.own || openRuns(true).length) && (t.shared || openRuns(false).length) ? ' · ' : ''}${t.shared || openRuns(false).length ? `<b>${live(t.shared, openRuns(false))}</b> shared <span class="sub">(${plural(t.sharedRounds, 'round')} with other tasks, shown whole)</span>` : ''}${!t.own && !t.shared && !d.live.runs.length ? '<span class="sub">no duration yet</span>' : ''}<div class="sub">no task marks: own = rounds that cite only this task</div></div>${span}`);
+  const agentsSec = d.agents.length ? sec('agents', 'Agents', d.agents.length, `<div class="tm-ag">${d.agents.map((a) => `<span class="tm-agent"><b>${esc(a.agent)}</b> <span class="sub">${plural(a.rounds, 'round')}${a.ms != null ? ` · ${live(a.ms, openIvs.filter((v) => v.agent === a.agent))} measured` : ''}</span></span>`).join('')}</div>`) : '';
   const usd = (n) => (n >= 0.01 && n < 100 ? `$${n.toFixed(2)}` : fmtUsd(n));   // $1.00, not $1: two decimals so own and shared line up
   const costLine = (label, c, shared) => (c.rounds ? `<div class="tm-cost"><span class="lbl">${label}</span><b${c.unpriced >= c.rounds ? ' class="tm-nop" title="no round of this bucket has a known price"' : ''}>${c.unpriced >= c.rounds ? '—' : usd(c.usd)}</b>${shared ? ' <span class="sub">shown whole</span>' : ''} · ${fmtTok(c.fresh)} fresh · ${fmtTok(c.cached)} cache read · <span class="sub">${plural(c.rounds, 'round')}${c.unpriced ? ` · ${plural(c.unpriced, 'round')} without a price` : ''}</span></div>` : '');
   const known = d.cost && [d.cost.own, d.cost.shared].some((c) => c.usd > 0 || c.fresh || c.cached);
-  const costSec = known ? sec('Cost and tokens', null, `${costLine('own', d.cost.own, false)}${costLine('shared', d.cost.shared, true)}<div class="sub">estimated at list price; a shared round is shown whole, never divided</div>`) : '';
+  const costSec = known ? sec('cost', 'Cost and tokens', null, `${costLine('own', d.cost.own, false)}${costLine('shared', d.cost.shared, true)}<div class="sub">estimated at list price; a shared round is shown whole, never divided</div>`) : '';
   const res = (r) => (r.active ? '<span class="ok">running</span>' : r.tests ? testsBadge(r.tests) : `<span class="sub">${esc(r.status || 'finished')}</span>`);
   const split = (rt) => TIME_KINDS.filter(([k2]) => rt[k2] >= 30000).map(([k2, l]) => `${l} ${fmtDur(rt[k2])}`).join(' · ');
-  const roundsSec = d.rounds.length ? sec('Rounds', d.rounds.length, `<div class="tm-rows">${d.rounds.map(({ run: r, tasks, time }) => `<div class="tm-r"><span class="sub">${fmtTime(r.start)}</span><b>${esc(r.agent)}</b><span class="d">${esc(r.description || '')}</span><span class="mono">${fmtDur(r.durationMs)}</span>${tasks > 1 ? `<span class="sub">shared with ${plural(tasks - 1, 'task')}</span>` : ''}${res(r)}${split(time) ? `<span class="sub tm-split">${esc(split(time))}</span>` : ''}</div>`).join('')}</div>`) : '';
-  const fnd = d.findings.list.length ? sec('Review findings', d.findings.list.length, d.findings.list.map(findingRow).join('')) : '';
-  const commits = d.commits.length ? sec('Commits', d.commits.length, `<div class="tm-commits">${d.commits.map((sha) => `<span class="tm-commit"><code>${esc(sha)}</code>${btn(`copy:${sha}`, 'copy', ` data-copy="${esc(sha)}" aria-label="Copy ${esc(sha)}"`, 'lnk')}</span>`).join('')}${btn('diff', 'open Diff', ' data-view-go="diff"', 'lnk')}</div>`) : '';
-  const body = worked ? `${text}${deps}${timeSec}${agentsSec}${costSec}${fnd}${roundsSec}${commits}` : `${text}${deps}<section class="tm-sec"><p class="note">No round cites this task yet.</p></section>${fnd}${commits}`;
-  return `<div class="tm">${head}<div class="tm-body">${body}</div><footer class="tm-f sub">esc close · ← → or K J previous / next · from tasks.md${k.section ? `, ${esc(k.section)}` : ''}</footer></div>`;
+  const roundsSec = d.rounds.length ? sec('rounds', 'Rounds', d.rounds.length, `<div class="tm-rows">${d.rounds.map(({ run: r, tasks, time }) => `<div class="tm-r"><span class="sub">${fmtTime(r.start)}</span><b>${esc(r.agent)}</b><span class="d">${esc(r.description || '')}</span><span class="mono"${r.active ? ` data-run-start="${r.start}"` : ''}>${r.active ? '' : fmtDur(r.durationMs)}</span>${tasks > 1 ? `<span class="sub">shared with ${plural(tasks - 1, 'task')}</span>` : ''}${res(r)}${!r.active && split(time) ? `<span class="sub tm-split">${esc(split(time))}</span>` : ''}</div>`).join('')}</div>`) : '';
+  const fnd = d.findings.list.length ? sec('findings', 'Review findings', d.findings.list.length, d.findings.list.map(findingRow).join('')) : '';
+  const commits = d.commits.length ? sec('commits', 'Commits', d.commits.length, `<div class="tm-commits">${d.commits.map((sha) => `<span class="tm-commit"><code>${esc(sha)}</code>${btn(`copy:${sha}`, 'copy', ` data-copy="${esc(sha)}" aria-label="Copy ${esc(sha)}"`, 'lnk')}</span>`).join('')}${btn('diff', 'open Diff', ' data-view-go="diff"', 'lnk')}</div>`) : '';
+  const none = '<section class="tm-sec" data-part="none"><p class="note">No round cites this task yet.</p></section>';
+  const secs = worked ? [['text', text], ['dep', depSec], ['by', bySec], ['time', timeSec], ['agents', agentsSec], ['cost', costSec], ['findings', fnd], ['rounds', roundsSec], ['commits', commits]]
+    : [['text', text], ['dep', depSec], ['by', bySec], ['none', none], ['findings', fnd], ['commits', commits]];
+  return { head, body: secs.filter(([, h]) => h), foot: `<footer class="tm-f sub" data-part="foot">esc close · ← → or K J previous / next · from tasks.md${k.section ? `, ${esc(k.section)}` : ''}</footer>` };
+}
+// the parts as one document: .tm > header, .tm-body > the sections, footer
+export const modalHtml = (p) => `<div class="tm">${p.head}<div class="tm-body">${p.body.map(([, h]) => h).join('')}</div>${p.foot}</div>`;
+export const taskModalHtml = (change, key, opts = {}) => modalHtml(taskModalParts(change, key, opts));
+// what changed between two renders of the modal, so the page replaces only that (a selection, the scroll and the focus
+// inside a part that did not change survive the refresh). { rebuild: true } when the frame differs (a task that is gone
+// has no footer); else { head, foot: changed?, body: [{ id, op: keep | replace | add, html }], removed: [ids] }
+export function diffParts(a, b) {
+  if (!a || !b || !!a.foot !== !!b.foot) return { rebuild: true };
+  const old = new Map(a.body), now = new Set(b.body.map(([id]) => id));
+  return { rebuild: false, head: a.head !== b.head, foot: a.foot !== b.foot,
+    body: b.body.map(([id, html]) => ({ id, html, op: !old.has(id) ? 'add' : old.get(id) === html ? 'keep' : 'replace' })),
+    removed: a.body.map(([id]) => id).filter((id) => !now.has(id)) };
 }
 
 // ---- time of a change (sub-tab Time): by stage, what the minutes went to inside each, and by task

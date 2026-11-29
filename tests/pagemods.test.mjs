@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { boardTable, sortChanges, sessionsNowHtml, recentHtml, cardHtml, changeDetail } from '../dashboard/overview.mjs';
 import { setOpen, clearOpen } from '../dashboard/uistate.mjs';
-import { runsTable, tasksHtml, timeHtml, overviewHtml, chatHtml, stepsLine, taskModalHtml } from '../dashboard/changetab.mjs';
+import { runsTable, tasksHtml, timeHtml, overviewHtml, chatHtml, stepsLine, taskModalHtml, taskModalParts, modalHtml, diffParts } from '../dashboard/changetab.mjs';
 import { silentTxt, testsBadge, waitHtml, changeLabel } from '../dashboard/render.mjs';
 
 const tok = { fresh: 10, cached: 20 };
@@ -195,6 +195,50 @@ assert.equal(changeLabel('adhoc:x'), 'ad-hoc · x'); assert.equal(changeLabel(nu
     const real = Date.now; let out = [];
     try { for (const t of [m(500), m(500) + 7000, m(500) + 59000]) { Date.now = () => t; out.push(taskModalHtml(c, '2.3')); } } finally { Date.now = real; }
     assert.equal(out[0], out[1], 'seconds later: the same HTML'); assert.equal(out[0], out[2], 'under a minute later: the same HTML'); }
+
+  // a round RUNNING on the task: its duration, its time split and the totals that include it grow with every poll, but the
+  // HTML does not (the page timer fills them): the same HTML at instants minutes apart, with and without task marks
+  { const state = (t, marks) => C({ taskList: [T('2.3'), T('2.4', { deps: { ids: ['2.3'], unknown: false } })],
+      runs: [R('a', 'reviewer', { taskIds: ['2.3'], usd: 1, tokenSplit: { fresh: 100, cached: 900 }, timeSplit: { read: 20000 } }),
+        R('b1', 'builder', { active: true, end: undefined, start: m(400), durationMs: t - m(400), taskIds: ['2.3'], timeSplit: { tests: (t - m(400)) / 3, read: (t - m(400)) / 5 }, tokenSplit: { fresh: 5, cached: 6 } }),
+        R('b2', 'builder', { active: true, end: undefined, start: m(450), durationMs: t - m(450), taskIds: ['2.3', '2.4'] })],
+      taskMarks: marks ? [{ ts: m(401), action: 'start', tasks: ['2.3'], agent: 'builder' }] : [] });
+    for (const marks of [false, true]) {
+      const at = [m(500), m(500) + 7000, m(501), m(530) + 31000], out = at.map((t) => taskModalHtml(state(t, marks), '2.3', { at: t }));
+      out.forEach((h, i) => assert.equal(h, out[0], `marks=${marks}: the HTML at instant ${i} equals the first`));
+      const real = Date.now; try { const dn = []; for (const t of at) { Date.now = () => t; dn.push(taskModalHtml(state(t, marks), '2.3')); } dn.forEach((h) => assert.equal(h, dn[0], 'the default clock too')); } finally { Date.now = real; }
+      assert.doesNotMatch(out[0], /tm-split">[^<]*(tests|reading)/, 'the split of a round still running is not shown'); }
+    // the running part is a clock: the round's own duration, and the totals as base + running part
+    const h = taskModalHtml(state(m(500), true), '2.3', { at: m(500) });
+    assert.match(h, new RegExp(`<span class="mono" data-run-start="${m(400)}"></span>`), 'the running round: data-run-start, empty');
+    const live = [...h.matchAll(/data-live="(-?\d+):(\d+):(\d+)"/g)].map((x) => x.slice(1).map(Number));
+    assert.ok(live.length >= 2, 'the totals that include a running round are clocks');
+    const hm = taskModalHtml(state(m(500), true), '2.3', { at: m(500) }).match(/<b><span data-live="(-?\d+):(\d+):(\d+)">/);
+    assert.deepEqual(hm.slice(1).map(Number), [0, 1, m(401)], 'measured = 0 closed + one open interval from its start');
+    const ownM = taskModalHtml(state(m(500), false), '2.3').match(/<b><span data-live="(\d+):(\d+):(\d+)">[^<]*<\/span><\/b> own/);
+    assert.deepEqual(ownM.slice(1).map(Number), [10 * M, 1, m(400)], 'own = the finished round (10 min) + the running one that cites only this task');
+    const shM = taskModalHtml(state(m(500), false), '2.3').match(/<b><span data-live="(\d+):(\d+):(\d+)">[^<]*<\/span><\/b> shared/);
+    assert.deepEqual(shM.slice(1).map(Number), [0, 1, m(450)], 'shared = the running round that cites two tasks');
+    // a finished round keeps its split and its duration as plain text
+    const done = taskModalHtml(C({ runs: [R('a', 'builder', { taskIds: ['2.3'], timeSplit: { tests: 5 * M } })] }), '2.3', { at: AT });
+    assert.match(done, /tm-split">tests 5min 00s/); assert.doesNotMatch(done, /data-live|data-run-start/); }
+
+  // diffParts: only what changed is replaced
+  { const P = (o = {}) => taskModalParts(C({ taskList: [T('2.3', { detail: '- a' })], runs: [R('a', 'builder', { taskIds: ['2.3'], usd: 1, tokenSplit: { fresh: 1, cached: 2 } })], ...o }), '2.3', { at: AT });
+    const base = P(), same = diffParts(base, P());
+    assert.equal(same.rebuild, false); assert.equal(same.head, false); assert.equal(same.foot, false); assert.ok(same.body.every((x) => x.op === 'keep') && !same.removed.length, 'the same state: nothing to do');
+    const more = diffParts(base, P({ runs: [R('a', 'builder', { taskIds: ['2.3'], usd: 2, tokenSplit: { fresh: 9, cached: 2 } })] }));
+    assert.deepEqual(more.body.filter((x) => x.op !== 'keep').map((x) => [x.id, x.op]), [['cost', 'replace']], 'more tokens: only the cost section');
+    assert.ok(['text', 'time', 'rounds'].every((id) => more.body.find((x) => x.id === id).op === 'keep'), 'the description and the rest keep their nodes');
+    const ticked = diffParts(base, P({ taskList: [T('2.3', { detail: '- a', done: true })] }));
+    assert.equal(ticked.head, true); assert.equal(ticked.body.find((x) => x.id === 'text').op, 'keep', 'ticked: the header changes, the description does not');
+    const added = diffParts(base, P({ findings: [{ task: '2.3', id: 'R1', status: 'open', severity: 'blocking', text: 'x' }] }));
+    assert.deepEqual(added.body.filter((x) => x.op === 'add').map((x) => x.id), ['findings']);
+    assert.deepEqual(diffParts(added.body && P({ findings: [{ task: '2.3', id: 'R1', status: 'open', severity: 'blocking', text: 'x' }] }), base).removed, ['findings']);
+    assert.equal(diffParts(base, taskModalParts(C({ taskList: [] }), '2.3', { at: AT })).rebuild, true, 'a task that is gone: another frame, rebuilt');
+    assert.equal(diffParts(null, base).rebuild, true);
+    assert.equal(modalHtml(base), taskModalHtml(C({ taskList: [T('2.3', { detail: '- a' })], runs: [R('a', 'builder', { taskIds: ['2.3'], usd: 1, tokenSplit: { fresh: 1, cached: 2 } })] }), '2.3', { at: AT }), 'the parts are the document');
+    assert.ok([...modalHtml(base).matchAll(/<(header|section|footer|p)\b[^>]*data-part="([a-z]+)"/g)].length >= 4, 'every part carries its data-part'); }
 }
 
 // ---- the Board card and the Overview rows open the modal (no tooltip with the text, no panel below the board)

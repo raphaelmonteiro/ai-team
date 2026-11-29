@@ -865,7 +865,7 @@ import { stageOf, roundsSpark, changeDetail, boardTable, sessionsNowHtml, recent
 import { composerHtml, asksHtml, targets, suggestions, quoteText } from './compose.mjs';
 import { threadHtml, arrived } from './thread.mjs';
 import { ui, isOpen, setOpen, setBoardView as keepBoardView, setChangeSort, seenAt as seenAtOf, markSeen } from './uistate.mjs';
-import { runsTable, chatHtml, tasksHtml, timeHtml, stepsLine, overviewHtml, taskModalHtml } from './changetab.mjs';
+import { runsTable, chatHtml, tasksHtml, timeHtml, stepsLine, overviewHtml, taskModalParts, modalHtml, diffParts } from './changetab.mjs';
 const $ = (s, el = document) => el.querySelector(s);
 // ---- IDE shell: explorer width, visibility and folded groups are kept per browser ----
 const layout = loadLayout(store);
@@ -1543,7 +1543,7 @@ function stash() {
 function dropTask() {
   if (drawer) { drawer.taskSel = null; drawer.taskText = null; drawer.taskFrom = null; }
   if ($('#taskdlg').open) $('#taskdlg').close();
-  tmHtml = ''; tmKey = null;
+  tmHtml = ''; tmParts = null; tmKey = null;
 }
 function activateTab(i, { focus = true, keepPlace = true } = {}) {
   if (keepPlace) stash();
@@ -1769,20 +1769,24 @@ function renderTab(keep) {
 // it. The open task is the tab's state (drawer.taskSel = its key, taskText = the text seen on open so a positional key
 // can tell another task took its place, taskFrom = the card or row that opened it, for the focus on close). The HTML
 // comes from taskModalHtml and is swapped only when it changed, with the scroll and the focused control put back.
-let tmHtml = '', tmKey = null, tmDownOnBackdrop = false, tmUpOnBackdrop = false;
+let tmHtml = '', tmParts = null, tmKey = null, tmDownOnBackdrop = false, tmUpOnBackdrop = false;
 const taskOpen = () => $('#taskdlg').open;
 const cardOf = (c, key) => taskBoard(c).cards.find((k) => k.key === key) || null;
 function renderTaskModal() {
   const dlg = $('#taskdlg'), root = $('#taskdlg-root');
   const c = drawer && drawer.kind === 'change' && drawer.taskSel != null && !isMob ? state.changes.find((x) => x.id === drawer.id) : null;
-  if (!c) { if (dlg.open) dlg.close(); tmHtml = ''; tmKey = null; return; }
-  const html = taskModalHtml(c, drawer.taskSel, { seenText: drawer.taskText });
+  if (!c) { if (dlg.open) dlg.close(); tmHtml = ''; tmParts = null; tmKey = null; return; }
+  const parts = taskModalParts(c, drawer.taskSel, { seenText: drawer.taskText }), html = modalHtml(parts);
   const fresh = !dlg.open;
   if (fresh || html !== tmHtml) {
     const same = !fresh && tmKey === drawer.taskSel, old = root.querySelector('.tm-body');
     const scroll = same && old ? old.scrollTop : 0, ae = document.activeElement;
     const fk = !fresh && dlg.contains(ae) ? (ae.dataset && ae.dataset.fk) || '' : null;
-    root.innerHTML = html; tmHtml = html; tmKey = drawer.taskSel;
+    // the same task, refreshed: replace only the parts whose HTML changed (a text selection, the scroll and the focus in the
+    // others survive); another task, a new frame or a first open: the whole document
+    const plan = same && old ? diffParts(tmParts, parts) : { rebuild: true };
+    if (plan.rebuild) root.innerHTML = html; else patchTaskModal(root, old, plan, parts);
+    tmHtml = html; tmParts = parts; tmKey = drawer.taskSel;
     tick();   // clocks first (they change the height), then the scroll
     const body = root.querySelector('.tm-body'); if (body) { body.tabIndex = -1; body.scrollTop = scroll; }
     if (fk !== null) {   // the focus was in the dialog: the same control if it is still there and enabled, else the body
@@ -1791,6 +1795,21 @@ function renderTaskModal() {
     }
   }
   if (fresh) { dlg.showModal(); const b = root.querySelector('.tm-body'); if (b) b.focus({ preventScroll: true }); }
+}
+// swap the parts of the open modal that changed (diffParts): the others keep their DOM nodes
+function patchTaskModal(root, body, plan, parts) {
+  const node = (id) => root.querySelector(`[data-part="${id}"]`), make = (html) => { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstElementChild; };
+  if (plan.head) node('head').replaceWith(make(parts.head));
+  if (plan.foot) node('foot').replaceWith(make(parts.foot));
+  plan.removed.forEach((id) => { const n = node(id); if (n) n.remove(); });
+  let prev = null;
+  for (const { id, html, op } of plan.body) {
+    const cur = node(id);
+    if (op === 'keep' && cur) { prev = cur; continue; }
+    const n = make(html);
+    if (op === 'replace' && cur) cur.replaceWith(n); else if (prev) prev.after(n); else body.prepend(n);
+    prev = n;
+  }
 }
 // where the focus goes when the modal closes: the card or row that opened it (found by key: the board may have been
 // rebuilt), else the task now shown, else the tab area
@@ -2264,6 +2283,7 @@ function tick() {
   const now = Date.now();
   document.querySelectorAll('[data-since]').forEach((el) => { el.textContent = fmtDur(now - Number(el.dataset.since)); });
   document.querySelectorAll('[data-run-start]').forEach((el) => { if (el.dataset.runStart) el.textContent = fmtDur(now - Number(el.dataset.runStart)); });
+  document.querySelectorAll('[data-live]').forEach((el) => { const [b, n, sum] = el.dataset.live.split(':').map(Number); el.textContent = fmtDur(b + n * now - sum); });
   document.querySelectorAll('[data-silent]').forEach((el) => { el.textContent = fmtDur(now - Number(el.dataset.silent)); });
 }
 setInterval(tick, 1000);
