@@ -1,7 +1,7 @@
 // A change's tab on the main page: its Overview (now, stages, tasks, properties, artifacts), the tasks kanban,
 // the time board, the conversation and the rounds table. Pure HTML builders; index.html wires the clicks.
 import { FLOW_VERB, TIP_CACHE, TIP_NEW, avatar, changeLabel, fileUrl, initials, liveDur, sessLine, silentTxt, stCls, stuckHtml, taskLabel, testFailHtml, testsBadge, tokHeads, usdCol, usdHead, waitHtml } from './render.mjs';
-import { KIND_CLASSES, TIME_KINDS, roundTime, taskBoard, taskDetail, timeBoard } from './shell.mjs';
+import { KIND_CLASSES, TIME_KINDS, taskBoard, taskDetail, timeBoard } from './shell.mjs';
 import { esc, fmtDur, fmtTime, fmtTok, fmtUsd, mdInline, mdToHtml, typing } from './ui.mjs';
 
 export function runsTable(runs, showChange, staleMin) {
@@ -115,26 +115,19 @@ export function tasksHtml(c, taskSel = null) {
       : k.col === 'done' ? '✓ ticked' : '';
     const kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
     const fb = findingsBadge(k);
-    return `<button type="button" class="kc ${k.col}${k.bad ? ' bad' : ''}${sel && sel.key === k.key ? ' sel' : ''}" data-task="${esc(k.key)}" aria-pressed="${!!(sel && sel.key === k.key)}"><div class="top"><span class="kind k-${kc}" title="${esc(k.section)}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span>${k.agent && k.col !== 'done' ? `<span class="kav" title="${esc(k.agent)}">${esc(initials(k.agent))}</span>` : ''}</div>${k.time.measured != null ? `<div class="ktime measured" title="measured from the agents' task marks (task.sh)${k.time.measuredFlows ? `: ${esc(Object.entries(k.time.measuredFlows).map(([f, ms]) => `${FLOW_LABEL[f] || f} ${fmtDur(ms)}`).join(' · '))}` : ''}">⏱ ${fmtDur(k.time.measured)}</div>`
-      : k.time.own || k.time.shared ? `<div class="ktime" title="no task marks: own = rounds that cite only this task · shared = rounds that cite it with other tasks (shown whole)">⏱ ${k.time.own ? fmtDur(k.time.own) : ''}${k.time.own && k.time.shared ? ' + ' : ''}${k.time.shared ? `${fmtDur(k.time.shared)} shared` : ''}</div>` : ''}<div class="x" title="${esc(k.text || '')}">${esc(String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, ''))}</div>${meta || fb ? `<div class="meta">${meta}${fb}</div>` : ''}</button>`;
+    // a click opens the task's modal (index.html): the card is a summary, so no tooltip repeats its text; sel = the open task
+    const more = k.detail ? '<span class="kmore">+ details</span>' : '';
+    return `<button type="button" class="kc ${k.col}${k.bad ? ' bad' : ''}${sel && sel.key === k.key ? ' sel' : ''}" data-task="${esc(k.key)}" aria-haspopup="dialog" aria-label="Open task ${esc(k.id || k.key)}"><div class="top"><span class="kind k-${kc}" title="${esc(k.section)}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span>${k.agent && k.col !== 'done' ? `<span class="kav" title="${esc(k.agent)}">${esc(initials(k.agent))}</span>` : ''}<span class="kopen" aria-hidden="true">⤢</span></div>${k.time.measured != null ? `<div class="ktime measured" title="measured from the agents' task marks (task.sh)${k.time.measuredFlows ? `: ${esc(Object.entries(k.time.measuredFlows).map(([f, ms]) => `${FLOW_LABEL[f] || f} ${fmtDur(ms)}`).join(' · '))}` : ''}">⏱ ${fmtDur(k.time.measured)}</div>`
+      : k.time.own || k.time.shared ? `<div class="ktime" title="no task marks: own = rounds that cite only this task · shared = rounds that cite it with other tasks (shown whole)">⏱ ${k.time.own ? fmtDur(k.time.own) : ''}${k.time.own && k.time.shared ? ' + ' : ''}${k.time.shared ? `${fmtDur(k.time.shared)} shared` : ''}</div>` : ''}<div class="x">${esc(String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, ''))}</div>${meta || fb || more ? `<div class="meta">${meta}${fb}${more}</div>` : ''}</button>`;
   };
   const cols = ['todo', 'doing', 'test', 'done'].map((col) => {
     const [g, label, rule] = COL_HEAD[col], list = b.cards.filter((x) => x.col === col);
     return `<div class="kcol"><div class="kh" title="${esc(rule)}"><span class="g ${col}">${g}</span>${label}<span class="n">${list.length}</span></div>${list.length ? list.map(card).join('') : '<div class="kempty"></div>'}</div>`;
   }).join('');
-  let det = '';
-  if (sel) {
-    const rs = c.runs.filter((r) => sel.runIds.includes(r.id)).sort((a, b) => (a.start || 0) - (b.start || 0));
-    const res = (r) => r.active ? '<span class="ok">running</span>' : r.tests ? testsBadge(r.tests) : `<span class="sub">${esc(r.status || 'finished')}</span>`;
-    const split = (r) => { const t = roundTime(r); return TIME_KINDS.filter(([k2]) => t[k2] >= 30000).map(([k2, l]) => `${l} ${fmtDur(t[k2])}`).join(' · '); };
-    const fl = sel.findings.all.length ? `<div class="kf"><div class="kfh">Review findings</div>${sel.findings.all.map(findingRow).join('')}</div>` : '';
-    det = `<div class="kdet"><div class="h"><span class="kind k-${KIND_CLASSES.includes(sel.kind) ? sel.kind : 'other'}">${esc(sel.kind)}</span><b>${esc(sel.id || '·')}</b><span>${esc(sel.text || '')}</span><button type="button" data-task="${esc(sel.key)}">close</button></div>
-      ${fl}${rs.length ? `<div class="rows">${rs.map((r) => { const n = [...new Set((r.taskIds || []).concat(r.task ? [r.task] : []))].length; return `<div class="r"><span class="sub">${fmtTime(r.start)}</span><b>${esc(r.agent)}</b><span class="d">${esc(r.description || '')}</span><span class="mono">${fmtDur(r.durationMs)}</span>${n > 1 ? `<span class="sub">shared with ${n - 1} task${n > 2 ? 's' : ''}</span>` : ''}${res(r)}</div><div class="r rs"><span class="sub">${esc(split(r))}</span></div>`; }).join('')}</div>` : '<p class="note" style="margin:8px 14px">No round cites this task yet.</p>'}</div>`;
-  }
   const sum = `${b.counts.done} done · ${b.counts.test} test · ${b.counts.doing} doing · ${b.counts.todo} to do`;
   const now = b.now.length ? `<div class="know"><span class="kh2">Now on this change</span>${b.now.map((r) => `<div class="kn"><span class="dot pulse" style="background:var(--ok)"></span><b>${esc(r.agent)}</b><span class="sub">${esc(FLOW_VERB[r.flow] || 'working')}</span><span class="w" title="${esc(r.what)}">${esc(r.what)}</span><span class="sub">${r.taskIds.length ? `cites ${esc(r.taskIds.join(', '))}, not in tasks.md` : 'no task cited'}</span><span class="sub mono" data-since="${r.since}"></span></div>`).join('')}</div>` : '';
-  return `<div class="kbar"><span class="kprog" title="${sum}"><i style="width:${pct(b.counts.done)};background:var(--muted)"></i><i style="width:${pct(b.counts.test)};background:var(--warn)"></i><i style="width:${pct(b.counts.doing)};background:var(--ok)"></i></span><span class="sub">${sum}</span><span class="sub" style="margin-left:auto">click a card for the rounds on it</span></div>
-    ${now}<div class="kboard">${cols}</div>${det}
+  return `<div class="kbar"><span class="kprog" title="${sum}"><i style="width:${pct(b.counts.done)};background:var(--muted)"></i><i style="width:${pct(b.counts.test)};background:var(--warn)"></i><i style="width:${pct(b.counts.doing)};background:var(--ok)"></i></span><span class="sub">${sum}</span><span class="sub" style="margin-left:auto">click a card to see everything about the task</span></div>
+    ${now}<div class="kboard">${cols}</div>
     <p class="legend">To do: not ticked, no running round on it (⊘ = blocked or waiting for a dependency) · Doing: a running round cites it, ticked or not (a review or validation of a ticked task is work on it; a range like 2.1–2.7 counts for each task) · Test: the last round on it ended but it is not ticked yet, or its tests are red · Done: ticked in tasks.md. The badge is the task's section in tasks.md.</p>`;
 }
 // ---- the modal of one task (a <dialog> the page keeps outside the re-rendered tab): everything taskDetail knows, as
@@ -245,7 +238,7 @@ export function overviewHtml(c, filter, main, mainLive) {
     <div class="ov-tasks">${b.cards.map((k) => {
       const kc = KIND_CLASSES.includes(k.kind) ? k.kind : 'other';
       const who = k.col === 'doing' ? `<span class="ok">● ${esc(k.agent || '?')}</span>` : k.blocked ? `<span class="warn">⊘ ${k.waits.length ? esc(k.waits.join(', ')) : 'blocked'}</span>` : k.col === 'test' && k.bad ? '<span class="bad">tests ✗</span>' : k.time.measured != null ? `<span class="sub">⏱ ${fmtDur(k.time.measured)}</span>` : '';
-      return `<div class="ov-t ${k.col}"><span class="g">${COLG[k.col]}</span><span class="kind k-${kc}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span><span class="x" title="${esc(k.text || '')}">${esc(String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, ''))}</span>${findingsBadge(k)}${who}</div>`;
+      return `<button type="button" class="ov-t ${k.col}" data-task="${esc(k.key)}" aria-haspopup="dialog" aria-label="Open task ${esc(k.id || k.key)}"><span class="g">${COLG[k.col]}</span><span class="kind k-${kc}">${esc(k.kind)}</span><span class="tid">${esc(k.id || '·')}</span><span class="x">${esc(String(k.text || '').replace(/^\d+\.\d+[a-z]?\s*[:.\-–]?\s*/i, ''))}</span>${findingsBadge(k)}${who}</button>`;
     }).join('')}</div></section>` : '';
   const cur = c.trail && (c.trail.steps || []).find((s2) => s2.state === 'active');
   const w = c.waiting;

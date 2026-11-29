@@ -191,4 +191,33 @@ assert.equal(changeLabel('adhoc:x'), 'ad-hoc · x'); assert.equal(changeLabel(nu
     assert.equal(out[0], out[1], 'seconds later: the same HTML'); assert.equal(out[0], out[2], 'under a minute later: the same HTML'); }
 }
 
+// ---- the Board card and the Overview rows open the modal (no tooltip with the text, no panel below the board)
+{ const T = (id, o = {}) => ({ id, done: false, section: 'Frontend', deps: { ids: [], unknown: false }, outside: [], text: id ? `${id} text of ${id}` : 'no id text', detail: '', detailCut: false, commits: [], ...o });
+  const LONG = `2.3 ${Array.from({ length: 60 }, (_, i) => `word${String(i).padStart(2, '0')}`).join(' ')} ${'W'.repeat(120)} end600`;
+  const c = ch('add-x', { taskList: [T('2.1', { detail: '- sub item' }), T('2.3', { text: LONG }), T('2.4'), T(null, { text: 'third without id' })], runs: [] });
+  const h = tasksHtml(c, null);
+  const card = (html, key) => (html.match(new RegExp(`<button type="button" class="kc[^"]*" data-task="${key.replace('#', '#')}"[^>]*>[\\s\\S]*?</button>`)) || [''])[0];
+  const k = card(h, '2.3');
+  assert.match(k, /data-task="2\.3" aria-haspopup="dialog" aria-label="Open task 2\.3"/);
+  assert.doesNotMatch(k, /aria-pressed/, 'a dialog opener, not a toggle'); assert.doesNotMatch(k, /\btitle="[^"]*(word|WWWW)/, 'the text is not in a tooltip');
+  assert.ok(k.includes(LONG.replace(/^2\.3 /, '')) && k.includes('end600'), 'the whole text is in the card (the style clamps it to 3 lines)');
+  assert.match(k, /<span class="kopen" aria-hidden="true">⤢<\/span>/, 'the open icon, hidden from the reader');
+  assert.match(card(h, '#4'), /aria-label="Open task #4"/, 'no id: the key by position');
+  // "+ details" only on the card that has a continuation
+  assert.match(card(h, '2.1'), /<span class="kmore">\+ details<\/span>/); assert.doesNotMatch(card(h, '2.3'), /\+ details/); assert.doesNotMatch(card(h, '2.4'), /\+ details/);
+  // the bar, and no detail panel under the board (open or not)
+  assert.match(h, /click a card to see everything about the task/); assert.doesNotMatch(h, /click a card for the rounds/);
+  const open = tasksHtml(c, '2.3');
+  assert.doesNotMatch(h + open, /kdet/, 'no .kdet panel'); assert.match(card(open, '2.3'), /class="kc todo sel"/, 'the open task is marked on the board behind');
+  assert.doesNotMatch(card(open, '2.4'), /\bsel\b/);
+  assert.equal(open.replace(/ sel"/, '"'), h, 'selecting only marks the card: the board is the same');
+  // HTML in the text stays text
+  const x = tasksHtml(ch('add-x', { taskList: [T('2.3', { text: '2.3 <img src=x onerror=alert(1)>' })] }), null);
+  assert.match(x, /&lt;img src=x onerror=alert\(1\)&gt;/); assert.doesNotMatch(x, /<img/);
+  // the Overview list: one button per task, by key, keyboard-reachable, no tooltip with the text
+  const ov = overviewHtml(ch('add-x', { taskList: [T('1.1'), T('1.2'), T(null, { text: 'unnumbered <b>x</b>' })], tasks: { total: 3, done: 0, blocked: 0 }, trail: null }), null, 'orchestrator', false);
+  assert.match(ov, /<button type="button" class="ov-t todo" data-task="1\.1" aria-haspopup="dialog" aria-label="Open task 1\.1">/);
+  assert.match(ov, /<button type="button" class="ov-t todo" data-task="#3" aria-haspopup="dialog" aria-label="Open task #3">/);
+  assert.doesNotMatch(ov, /<div class="ov-t (todo|doing|test|done)/, 'no row is a div any more'); assert.doesNotMatch(ov, /class="x" title=/); assert.match(ov, /unnumbered &lt;b&gt;x&lt;\/b&gt;/); }
+
 console.log('✓ page modules ok');

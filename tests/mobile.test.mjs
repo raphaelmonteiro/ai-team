@@ -75,6 +75,12 @@ assert.doesNotMatch(eventsHtml({ ...state, timeline: null, running: [] }, 0, { f
   { const info = changeHtml({ ...state }, { ...c, sections: { 'Backend': { total: 2, done: 1 } }, review: 'APPROVED', testHistory: [{ ok: false }, { ok: true }], agents: [{ agent: 'builder', runs: 2, durationMs: 1, usd: 1, active: true }] }, { seg: 'info', fmt });
     assert.match(info, /Progress[\s\S]*Backend[\s\S]*1\/2/); assert.match(info, /m-v ok">APPROVED/); assert.match(info, /m-tdots"><i class="bad"><\/i><i class="ok">/);
     assert.match(info, /Agents[\s\S]*builder[\s\S]*2 runs/); assert.match(info, /desktop view/); } }
+{   // the phone's task card draws from the same model: the whole line, escaped (the parser no longer cuts it at 140)
+  const long = `2.3 ${Array.from({ length: 80 }, (_, i) => `w${String(i).padStart(2, '0')}`).join(' ')} <img src=x onerror=alert(1)> end`;
+  const c = ch('add-long', { tasks: { total: 1, done: 0, blocked: 0 }, taskList: [{ id: '2.3', done: false, section: 'Frontend', deps: { ids: [] }, text: long, detail: 'more', commits: [] }] });
+  const h = changeHtml(state, c, { col: 'todo', fmt });
+  assert.ok(h.includes('w79 &lt;img src=x onerror=alert(1)&gt; end'), 'the 600+ characters, escaped, to the last word');
+  assert.doesNotMatch(h, /<img/, 'no element from the text'); assert.match(h, /class="m-card m-task todo"/); }
 { const h = changeHtml(state, state.changes[1], { fmt });
   assert.match(h, /builder failed/); assert.match(h, /Copy command/); assert.doesNotMatch(h, /data-m-seg="tasks"/, 'no tasks.md tasks: no Tasks segment'); }
 
