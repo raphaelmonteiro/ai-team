@@ -98,6 +98,7 @@ In a project using the `generic` profile the agents are rendered: the change goe
 - OpenSpec via `openspec init`, with a pinned version: commits `fa70d87` and `21a60c4`; reason for the pinned version (to be confirmed).
 - `main` is what curl installs; `staging` integrates the topics.
 - `profiles/` not versioned: (reason to be confirmed).
+- Task detail view (change `add-task-detail-modal`): a detail view over a tab that is re-rendered on every state update is a native `<dialog>` mounted once, outside the re-rendered area. Its HTML is built in parts by a pure builder (`taskModalParts`) and the page replaces only the parts that changed (`diffParts`), so text selection, scroll and focus survive an update; live clocks are never baked into the HTML, the page timer fills them (`data-live`, `data-run-start`). The keymap has an exclusive `modal` context (`ctx.modalOpen`): while the dialog is open only its keys act. Focus is given back by key (`data-task`, then `id`, `#drawer`, `#palbtn`), never to an element that is no longer connected. `tasks.md` reaches the page whole: the task line, the continuation lines up to 4000 characters (`detailCut`) and the commits marker.
 
 ## Pitfalls
 - README description cut mid-sentence, with markdown kept. A change will handle it.

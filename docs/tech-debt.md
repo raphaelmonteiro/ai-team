@@ -93,3 +93,54 @@ marked with the date and sha of the fix.
 - **Severity:** backlog.
 - **Suggested owner:** provisioner.
 - **State:** resolved on 2026-10-29 (commit a6d9dce).
+
+## Dashboard (`dashboard/changetab.mjs`)
+
+### DT-7: `FLOW_SEQ` repeats the order of the flow stages
+- **Location:** `dashboard/changetab.mjs:140`, commit `7a1210c`.
+- **Origin:** review of change `add-task-detail-modal`, finding R5 (round 1), 2026-11-29.
+- **Problem:** `FLOW_SEQ` repeats the stage order that already exists in the keys of `FLOW_LABEL` (`dashboard/changetab.mjs:195`, same order, `other` included) and in `FLOW_ORDER` (`dashboard/shell.mjs:156`).
+- **Proposal:** sort by `Object.keys(FLOW_LABEL)` at `dashboard/changetab.mjs:176` and delete the new constant.
+- **Severity:** backlog.
+- **Suggested owner:** provisioner.
+- **State:** open.
+
+### DT-8: the `descId` comment claims two changes never collide
+- **Location:** `dashboard/changetab.mjs:122-123`, commit `7a1a618`.
+- **Origin:** reviewer's note in round 3 of change `add-task-detail-modal` (not a finding), 2026-11-29.
+- **Problem:** the comment says the encoding makes "two changes never collide", but the variable-length hexadecimal code is not injective: `.` followed by `b` (`.2eb`) gives the same result as the character U+02EB. It only happens with a non-ASCII change id, and the page shows one change at a time, so the spec ("unique on the page") holds.
+- **Proposal:** use `codePointAt` with a fixed width (or a terminator) so the sentence becomes true, or reword the comment.
+- **Severity:** backlog.
+- **Suggested owner:** provisioner.
+- **State:** open.
+
+## Dashboard page (`dashboard/index.html`)
+
+### DT-9: the task modal wiring repeats the open-change lookup and the "forget the modal" code
+- **Location:** `dashboard/index.html:1779`, `1812`, `1827`, `1832` (lookup); `1546` and `1820` (task state); `1546-1548` and `1780` (dialog state).
+- **Origin:** review of change `add-task-detail-modal`, finding R6 (round 1), 2026-11-29, plus the round 2 note.
+- **Problem:** `state.changes.find((x) => x.id === drawer.id)` appears in four new functions. "Forget the task" (`taskSel/taskText/taskFrom = null`) is in `dropTask` and `closeTask`; "forget the modal" (`tmHtml = ''; tmKey = null`, now also `tmParts = null`) is in `dropTask` and `renderTaskModal`. The page also keeps the same state twice: `tmHtml` is always `modalHtml(tmParts)`.
+- **Proposal:** a helper for the open change and a `forgetTask()` used by `closeTask`, `dropTask` and `renderTaskModal`; keep only `tmParts` and derive `tmHtml` from it.
+- **Severity:** backlog.
+- **Suggested owner:** provisioner.
+- **State:** open.
+
+### DT-10: `refocusRemembered` has no unit test
+- **Location:** `dashboard/index.html:1823-1829`, commit `1c2ce10`.
+- **Origin:** reviewer's note in round 2 of change `add-task-detail-modal` (not a finding), 2026-11-29; the validation report left the order to manual checking.
+- **Problem:** the function lives in the page, so it has no unit test. The `ui` test only checks that the page passes the option. The order (`data-task`, then `id`, `#drawer`, `#palbtn`) is covered only by the validator's manual runs.
+- **Proposal:** move the choice of the element to a pure module (like `diffParts`) and test the order and the "never a disconnected element" rule there.
+- **Severity:** backlog.
+- **Suggested owner:** provisioner.
+- **State:** open.
+
+## Dashboard (`dashboard/board.mjs`)
+
+### DT-11: `parseTasks` is an unused alias of `scanTasks`
+- **Location:** `dashboard/board.mjs:97`, commit `cd56a5e`.
+- **Origin:** review of change `add-task-detail-modal`, finding R7 (round 1), 2026-11-29.
+- **Problem:** `export const parseTasks = scanTasks;` is an alias with no real use. `scanTasks` (`dashboard/board.mjs:56`) exists only to be exported under another name and called by `commitTasks` (`dashboard/board.mjs:418`).
+- **Proposal:** declare `export function parseTasks` and have `commitTasks` call it; the single source of the rule stays the same.
+- **Severity:** backlog.
+- **Suggested owner:** provisioner.
+- **State:** open.
