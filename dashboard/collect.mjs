@@ -219,7 +219,7 @@ export function readChanges(projectDir, cache = null) {
       const parsed = parseTasks(text);
       c.header = parsed.header;
       c.declared = parseDeclaredState(parsed.header);
-      c.taskList = parsed.tasks.map((t) => ({ id: t.id, done: t.done, section: t.section, blocked: t.blocked, deps: t.deps, text: t.text, detail: t.detail, detailCut: t.detailCut, commits: t.commits }));
+      c.taskList = parsed.tasks.map((t) => ({ id: t.id, done: t.done, section: t.section, blocked: t.blocked, deps: t.deps, outside: t.outside, text: t.text, detail: t.detail, detailCut: t.detailCut, commits: t.commits }));
       for (const t of parsed.tasks) {
         c.tasks.total++; if (t.done) c.tasks.done++;
         if (!t.done && t.blocked) c.tasks.blocked++;

@@ -1,6 +1,6 @@
 // Tests of the dashboard's IDE shell (dashboard/shell.mjs): explorer grouping, tree HTML and the layout kept per browser.
 import assert from 'node:assert/strict';
-import { explorerGroups, treeHtml, loadLayout, saveLayout, clampSide, clampPanel, DEFAULT_FOLDED, placeTab, afterClose, problemsList, eventsLog, kindOf, taskBoard, timeBoard, roundTime, markIntervals, markedTime, sessionsNow, QUIET_MS, outputOptions, followRun } from '../dashboard/shell.mjs';
+import { explorerGroups, treeHtml, loadLayout, saveLayout, clampSide, clampPanel, DEFAULT_FOLDED, placeTab, afterClose, problemsList, eventsLog, kindOf, taskBoard, timeBoard, roundTime, markIntervals, markedTime, taskDetail, sessionsNow, QUIET_MS, outputOptions, followRun } from '../dashboard/shell.mjs';
 
 const ch = (id, extra = {}) => ({ id, title: id, tasks: { total: 0, done: 0, blocked: 0 }, activeAgents: [], lastActivity: 0, ...extra });
 const state = {
@@ -195,6 +195,86 @@ assert.deepEqual(['Backend', '2. Frontend (integrator)', 'Infra', 'Investigation
   assert.deepEqual(taskBoard({ ...c, taskMarks: [] }, m(25)).cards.map((k) => k.col), ['doing', 'doing', 'doing', 'doing']);
   // marks from an earlier round do not count for this one
   assert.deepEqual(taskBoard({ ...c, taskMarks: [{ ts: m(-50), action: 'start', tasks: ['2.1'], agent: 'integrator' }] }, m(25)).cards.map((k) => k.col), ['doing', 'doing', 'doing', 'doing']); }
+
+// the modal of one task: position and neighbours, dependencies, time, agents, cost, rounds, findings, removal
+{ const M = 60000, T0 = 5_000_000, m = (min) => T0 + min * M;
+  const t = (id, o = {}) => ({ id, done: false, section: 'Frontend', deps: { ids: [], unknown: false }, text: `${id} text of ${id}`, ...o });
+  const run = (id, agent, o = {}) => ({ id, agent, flow: 'build', start: m(0), end: m(10), durationMs: 10 * M, taskIds: [], usd: null, tokenSplit: { fresh: 0, cached: 0 }, ...o });
+  const at = m(200);
+  // position and neighbours: first, last, a duplicated id (a key opens its first card; the rest stay reachable)
+  { const c = { taskList: [t('2.1'), t('2.2'), t('2.3'), t('2.4')], runs: [] };
+    let d = taskDetail(c, '2.1', at);
+    assert.deepEqual([d.found, d.index, d.total, d.prev, d.next], [true, 1, 4, null, '2.2'], 'the first: no previous');
+    d = taskDetail(c, '2.4', at); assert.deepEqual([d.index, d.prev, d.next], [4, '2.3', null], 'the last: no next');
+    const dup = { taskList: [t('1.1'), t('2.3'), t('2.3'), t('2.4')], runs: [] };
+    d = taskDetail(dup, '2.3', at); assert.deepEqual([d.index, d.total, d.prev, d.next], [2, 4, '1.1', '2.4'], 'a duplicate id opens the first and next skips the twin');
+    assert.equal(taskDetail(dup, '2.4', at).prev, '2.3');
+    assert.deepEqual(taskDetail({ taskList: [t('3.1')], runs: [] }, '3.1', at).prev, null, 'a single task has no neighbours');
+    // the card carries the model the board draws, plus detail, commits and deps
+    const e = { taskList: [t('2.1', { detail: '- case A', detailCut: true, commits: ['abc1234'] })], runs: [] };
+    const card = taskBoard(e).cards[0];
+    assert.deepEqual([card.detail, card.detailCut, card.commits, card.deps], ['- case A', true, ['abc1234'], { ids: [], unknown: false }], 'the card passes detail, commits and deps');
+    assert.deepEqual(taskDetail(e, '2.1', at).card, card, 'the detail reuses the board card'); }
+
+  // dependencies: done or not, outside the change (another change, an unknown task id), and who needs this task
+  { const c = { taskList: [t('2.1', { done: true }), t('2.2'), t('2.3'), t('2.4', { deps: { ids: ['2.1', '2.3', '9.9'], unknown: true }, outside: ['other-change'] }), t('2.5', { deps: { ids: ['2.4'] } }), t('2.5', { deps: { ids: ['2.4'] } })], runs: [] };
+    const d = taskDetail(c, '2.4', at);
+    assert.deepEqual(d.deps, [{ id: '2.1', done: true, known: true }, { id: '2.3', done: false, known: true }, { id: '9.9', done: false, known: false }, { id: 'other-change', done: false, known: false }]);
+    assert.deepEqual(d.neededBy, [{ id: '2.5', key: '2.5', done: false }], 'needed by: once per id');
+    assert.equal(d.card.col, 'todo'); assert.deepEqual(d.card.waits, ['2.3', '9.9']);
+    assert.deepEqual(taskDetail(c, '2.1', at).neededBy.map((x) => x.id), ['2.4'], 'who waits for 2.1');
+    assert.deepEqual(taskDetail({ taskList: [t(null, { id: null })], runs: [] }, '#1', at).neededBy, [], 'no id: nobody can depend on it'); }
+
+  // time measured by marks, by stage; first start, last end, agents with their measured time
+  { const mk = (min, action, tasks, agent) => ({ ts: m(min), action, tasks, agent });
+    const c = { taskList: [t('2.3')], runs: [run('b1', 'builder', { end: m(60), taskIds: ['2.3'] }), run('r1', 'reviewer', { flow: 'review', start: m(70), end: m(90), taskIds: ['2.3'] })],
+      taskMarks: [mk(0, 'start', ['2.3'], 'builder'), mk(40, 'done', ['2.3'], 'builder'), mk(70, 'start', ['2.3'], 'reviewer'), mk(80, 'done', ['2.3'], 'reviewer')] };
+    const d = taskDetail(c, '2.3', at);
+    assert.deepEqual([d.time.measured, d.time.flows], [50 * M, { build: 40 * M, review: 10 * M }], '50m measured: development 40, review 10');
+    assert.deepEqual([d.first, d.last, d.running], [m(0), m(80), false], 'first start and last end from the marks');
+    assert.deepEqual(d.agents, [{ agent: 'builder', rounds: 1, ms: 40 * M }, { agent: 'reviewer', rounds: 1, ms: 10 * M }]);
+    assert.deepEqual(d.rounds.map((r) => r.run.id), ['b1', 'r1'], 'rounds by start'); }
+
+  // without marks: own (only this task) and shared (with others) shown whole; cost likewise, never split
+  { const c = { taskList: [t('2.3'), t('2.4')], runs: [
+      run('a', 'builder', { start: m(0), end: m(20), durationMs: 20 * M, taskIds: ['2.3'], usd: 0.4, tokenSplit: { fresh: 100, cached: 1000 } }),
+      run('b', 'builder', { start: m(30), end: m(60), durationMs: 30 * M, taskIds: ['2.3', '2.4'], usd: 1, tokenSplit: { fresh: 50, cached: 500 } })] };
+    const d = taskDetail(c, '2.3', at);
+    assert.deepEqual([d.time.measured, d.time.own, d.time.shared, d.time.sharedRounds, d.time.rounds], [null, 20 * M, 30 * M, 1, 2], '20m own, 30m shared whole');
+    assert.deepEqual(d.cost.own, { rounds: 1, usd: 0.4, unpriced: 0, fresh: 100, cached: 1000 });
+    assert.deepEqual(d.cost.shared, { rounds: 1, usd: 1, unpriced: 0, fresh: 50, cached: 500 }, 'shared cost whole: no 0.9, no split');
+    assert.deepEqual([d.first, d.last], [m(0), m(60)], 'first start and last end from the rounds');
+    assert.deepEqual(d.rounds.map((r) => [r.run.id, r.tasks]), [['a', 1], ['b', 2]], 'how many tasks each round cites');
+    assert.deepEqual(taskDetail(c, '2.4', at).cost.own, { rounds: 0, usd: 0, unpriced: 0, fresh: 0, cached: 0 }, 'no own round: zeros, not missing');
+    // a round without a price: out of the sum, counted apart; its tokens still add up
+    const u = { taskList: [t('2.3')], runs: [run('a', 'builder', { taskIds: ['2.3'], usd: 0.4, tokenSplit: { fresh: 10, cached: 100 } }), run('b', 'builder', { start: m(20), end: m(30), taskIds: ['2.3'], usd: null, tokenSplit: { fresh: 5, cached: 50 } })] };
+    assert.deepEqual(taskDetail(u, '2.3', at).cost.own, { rounds: 2, usd: 0.4, unpriced: 1, fresh: 15, cached: 150 }); }
+
+  // running now: no end, "running"; a round that marks leaves the others queued, not running
+  { const c = { taskList: [t('2.3')], runs: [run('a', 'builder', { start: m(0), end: m(10), taskIds: ['2.3'] }), run('b', 'builder', { start: m(20), end: undefined, active: true, taskIds: ['2.3'] })] };
+    const d = taskDetail(c, '2.3', at);
+    assert.deepEqual([d.running, d.last, d.first, d.card.col, d.card.agent], [true, null, m(0), 'doing', 'builder']); }
+
+  // nothing cites the task: no rounds, no agents, no cost; first and last empty
+  { const d = taskDetail({ taskList: [t('2.6')], runs: [run('z', 'builder', { taskIds: ['2.1'] })] }, '2.6', at);
+    assert.deepEqual([d.rounds, d.agents, d.cost, d.first, d.last, d.running, d.time.measured], [[], [], null, null, null, false, null]); }
+
+  // findings: open first, then the closed ones, the count of open ones
+  { const f = (id, status, severity = 'blocking') => ({ id, task: '2.3', status, severity, file: 'a.mjs' });
+    const c = { taskList: [t('2.3')], runs: [], findings: [f('R2', 'applied'), f('R5', 'open'), f('R6', 'verified'), f('R7', 'open', 'fix before archiving'), { ...f('R9', 'open'), task: '2.4' }] };
+    const d = taskDetail(c, '2.3', at);
+    assert.deepEqual(d.findings.list.map((x) => x.id), ['R5', 'R7', 'R2', 'R6'], 'open first, each group in report order'); assert.equal(d.findings.open, 2); }
+
+  // a removed task, and a key by position whose text is no longer the one the page saw
+  { const c = { taskList: [t('2.1'), t(null, { id: null, text: 'review the copy' }), t(null, { id: null, text: 'second note' })], runs: [] };
+    assert.deepEqual(taskDetail(c, '9.9', at), { found: false, key: '9.9' }, 'gone from tasks.md');
+    assert.equal(taskDetail(c, '#2', at).found, true, 'a positional key without a text seen: found');
+    assert.equal(taskDetail(c, '#2', at, 'review the copy').found, true, 'same text: the same task');
+    assert.equal(taskDetail(c, '#2', at, 'something else').found, false, 'another task took the position: removed');
+    assert.equal(taskDetail(c, '#2', at, 'review the copy').card.id, null);
+    assert.equal(taskDetail(c, '2.1', at, 'a stale text').found, true, 'an id keeps the task even if its text was edited');
+    assert.equal(taskDetail({}, '2.1', at).found, false, 'no change data'); }
+}
 
 { // Agents now: one entry per open session, its subagents under it, waiting / working / idle / quiet
   const T = Date.parse('2026-11-12T11:00:00Z'), min = 60e3;

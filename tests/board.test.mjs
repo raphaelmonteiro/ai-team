@@ -263,6 +263,9 @@ try {
   assert.ok(!t.some((x) => x.commits.includes('aaa1111')), 'the section marker is no task\'s');
   assert.deepEqual(parseTasks('- [x] 1.1 a\n<!-- commits: zzz not-a-sha abc1234 -->\n').tasks[0].commits, ['abc1234'], 'only SHAs');
   assert.deepEqual(parseTasks('# T\n- [x] 1.1 a\n# Next\n<!-- commits: abc1234 -->\n').tasks[0].commits, [], 'a heading ends the task');
+  // dependencies outside the change keep their names (the detail shows them as text)
+  t = parseTasks('- [ ] 1.1 a <!-- depends on: 1.0, other-change, 9.9 -->\n- [ ] 1.2 b\n').tasks;
+  assert.deepEqual([t[0].deps, t[0].outside, t[1].outside], [{ ids: ['1.0', '9.9'], unknown: true }, ['other-change'], []]);
   // one rule: commitTasks reads the same scan
   const md = '- [x] 1.1 a\n<!-- commits: abc1234 -->\n- [x] 1.2 b\n\n<!-- commits: def5678 -->\n';
   assert.deepEqual([...commitTasks(md)], [['abc1234', '1.1']]);

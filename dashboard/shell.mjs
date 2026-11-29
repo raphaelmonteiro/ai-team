@@ -254,7 +254,7 @@ export function taskBoard(change, at = Date.now()) {
     // review findings on this task: open ones (not applied, not verified, not backlog) and the rest
     const fs = t.id ? ((change && change.findings) || []).filter((f) => f.task === t.id) : [];
     const findings = { open: fs.filter((f) => f.status === 'open'), all: fs };
-    return { key, id: t.id, text: t.text, section: t.section || '', kind: kindOf(t.section), col, bad, ticked: !!t.done, flow: live ? live.flow || null : null, findings,
+    return { key, id: t.id, text: t.text, detail: t.detail || '', detailCut: !!t.detailCut, commits: t.commits || [], deps: { ids: deps, unknown: !!(t.deps && t.deps.unknown) }, outside: t.outside || [], section: t.section || '', kind: kindOf(t.section), col, bad, ticked: !!t.done, flow: live ? live.flow || null : null, findings,
       blocked: col === 'todo' && (!!t.blocked || waits.length > 0), waits, queued: queuedRun ? queuedRun.agent : null,
       agent: (live || last || {}).agent || null, since: live ? live.start : null, endedAt: last ? last.end || last.start : null,
       tests: last && last.tests ? last.tests : null, runIds: rs.map((r) => r.id),
@@ -268,6 +268,43 @@ export function taskBoard(change, at = Date.now()) {
   const now = runs.filter((r) => r.active && !(r.taskIds || []).concat(r.task ? [r.task] : []).some((id) => known.has(id)))
     .map((r) => ({ agent: r.agent, flow: r.flow || null, since: r.start, what: r.description || '', taskIds: r.taskIds || [] }));
   return { cards, counts, total: cards.length, now };
+}
+
+// ---- the modal of one task: everything the dashboard knows about it, from the same board (columns and rules of
+// taskBoard) plus the rounds, marks and findings that cite it. key = the card key (the id, or "#<n>" without one);
+// seenText: the text the page saw when it opened a positional key, so a task that took its place is "not found".
+// Neighbours go by position, skipping a duplicate of the same id (a key opens its first card; the rest of the
+// list stays reachable). Shared rounds are shown whole (never split), rounds without a price are counted apart.
+export function taskDetail(change, key, at = Date.now(), seenText = null) {
+  const b = taskBoard(change, at);
+  const i = b.cards.findIndex((c) => c.key === key);
+  const card = i < 0 ? null : b.cards[i];
+  if (!card || (seenText != null && /^#\d+$/.test(key) && card.text !== seenText)) return { found: false, key };
+  const other = (c) => c.key !== key;
+  const rs = ((change && change.runs) || []).filter((r) => card.runIds.includes(r.id)).sort((a, b2) => (a.start || 0) - (b2.start || 0));
+  const known = new Set(b.cards.filter((c) => c.id).map((c) => c.id)), ticked = new Set(b.cards.filter((c) => c.id && c.ticked).map((c) => c.id));
+  const deps = [...card.deps.ids.map((id) => ({ id, done: ticked.has(id), known: known.has(id) })), ...card.outside.map((id) => ({ id, done: false, known: false }))];
+  const seen = new Set();
+  const neededBy = !card.id ? [] : b.cards.filter((c) => c.id && c.deps.ids.includes(card.id) && !seen.has(c.id) && seen.add(c.id)).map((c) => ({ id: c.id, key: c.key, done: c.ticked }));
+  const ivs = card.id ? markIntervals(change, at).filter((v) => v.task === card.id) : [];
+  const starts = ivs.length ? ivs.map((v) => v.from) : rs.map((r) => r.start).filter(Boolean);
+  const ends = ivs.length ? ivs.filter((v) => !v.open).map((v) => v.to) : rs.filter((r) => !r.active).map((r) => r.end || r.start).filter(Boolean);
+  const running = card.col === 'doing';
+  const agents = [];
+  const agentOf = (name) => agents.find((a) => a.agent === name) || (agents.push({ agent: name, rounds: 0, ms: null }), agents[agents.length - 1]);
+  for (const r of rs) agentOf(r.agent).rounds++;
+  for (const v of ivs) { const a = agentOf(v.agent); a.ms = (a.ms || 0) + (v.to - v.from); }
+  const mine = (r) => roundTasks(r).length === 1;
+  const sum = (list) => ({ rounds: list.length, usd: list.reduce((n, r) => n + (r.usd || 0), 0), unpriced: list.filter((r) => r.usd == null).length,
+    fresh: list.reduce((n, r) => n + ((r.tokenSplit && r.tokenSplit.fresh) || 0), 0), cached: list.reduce((n, r) => n + ((r.tokenSplit && r.tokenSplit.cached) || 0), 0) });
+  const all = card.findings.all, open = all.filter((f) => f.status === 'open');
+  return { found: true, key, card, index: i + 1, total: b.total,
+    prev: i > 0 ? b.cards[i - 1].key : null, next: (b.cards.slice(i + 1).find(other) || {}).key || null,
+    deps, neededBy, first: starts.length ? Math.min(...starts) : null, last: !running && ends.length ? Math.max(...ends) : null, running, agents,
+    time: { measured: card.time.measured, flows: card.time.measuredFlows, own: card.time.own, shared: card.time.shared, rounds: rs.length, sharedRounds: rs.filter((r) => !mine(r)).length },
+    cost: rs.length ? { own: sum(rs.filter(mine)), shared: sum(rs.filter((r) => !mine(r))) } : null,
+    rounds: rs.map((r) => ({ run: r, tasks: roundTasks(r).length, time: roundTime(r) })),
+    findings: { list: [...open, ...all.filter((f) => f.status !== 'open')], open: open.length }, commits: card.commits };
 }
 
 // ---- OUTPUT panel: which runs can be followed and which one to follow now

@@ -23,15 +23,18 @@ const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // deps: { ids: ['1.2'], unknown: false }. "—" or absence = no dependency;
 // any item that is not a task id (e.g. another change) marks unknown.
 export function parseDeps(line) {
+  const { ids, outside } = depParts(line);
+  return { ids, unknown: outside.length > 0 };
+}
+// the same reading with the names of what is not a task id (another change): the detail shows them as text
+function depParts(line) {
   const m = line.match(/<!--\s*depends on:\s*([^>]*?)\s*-->/i);
-  if (!m) return { ids: [], unknown: false };
+  if (!m) return { ids: [], outside: [] };
   const raw = m[1].trim();
-  if (!raw || /^[—–-]+$/.test(raw)) return { ids: [], unknown: false };
-  const ids = []; let unknown = false;
-  for (const part of raw.split(',').map((x) => x.trim()).filter(Boolean)) {
-    if (TASK_ID.test(part)) ids.push(part); else unknown = true;
-  }
-  return { ids, unknown };
+  if (!raw || /^[—–-]+$/.test(raw)) return { ids: [], outside: [] };
+  const ids = [], outside = [];
+  for (const part of raw.split(',').map((x) => x.trim()).filter(Boolean)) (TASK_ID.test(part) ? ids : outside).push(part);
+  return { ids, outside };
 }
 
 // One pass over tasks.md for everything that hangs off a task line, so each rule has a single source:
@@ -70,7 +73,7 @@ function scanTasks(text) {
     const t = TASK_LINE.exec(line);
     if (t) {
       finish();
-      cur = { id: t[2] || null, done: t[1] !== ' ', section, blocked: /\bblocked\b/i.test(line), deps: parseDeps(line),
+      cur = { id: t[2] || null, done: t[1] !== ' ', section, blocked: /\bblocked\b/i.test(line), deps: parseDeps(line), outside: depParts(line).outside,
         text: norm(line.replace(/<!--.*?-->/g, '').replace(/^\s*[-*]\s*\[.\]\s*/, '')), detail: '', detailCut: false, commits: [] };
       tasks.push(cur); open = true; gap = false; blanks = 0; lines = [];
       continue;
