@@ -356,6 +356,63 @@ t "--detect-only: only the conf on stdout" '[[ $(head -1 "$S/out") == PROJECT_NA
 bash "$REPO/install.sh" --dry-run "$F/go-api" > "$S/out" 2>&1
 t "--dry-run writes nothing"           '[[ ! -d $F/go-api/.claude ]] && grep -q "+ ai-team.conf" "$S/out"'
 
+echo "▸ agent text"
+# What an agent always carries (its own file, project-context.md and the skills of its `skills:` field) has a
+# ceiling in words, per agent, in two sample projects: about 1% above what scripts/context-load.sh measured when
+# the ceiling was set. Text that grows past it fails here: cut elsewhere, or raise the number in the same commit
+# and say why in its message (docs/standards.md, "Templates").
+B="$S/budget"; "$REPO/tests/fixtures.sh" "$B" > /dev/null 2>&1; inst "$B/nest-next"; inst "$B/spring-maven"
+under() { # under <project> "<agent>=<ceiling> ...": every name listed is measured and at or under its ceiling
+  local out pair w over=""
+  out="$(bash "$REPO/scripts/context-load.sh" --plain "$1" 2>/dev/null)" || return 1
+  for pair in $2; do
+    w="$(awk -v a="${pair%%=*}" '$1 == a { print $2 }' <<< "$out")"
+    [[ -n $w && $w -le ${pair#*=} ]] || over="$over ${pair%%=*}=${w:-missing}(max ${pair#*=})"
+  done
+  [[ -z $over ]] || { echo "       | over the ceiling:$over"; return 1; }
+}
+t "nest-next: fixed load of each agent under its ceiling" 'under "$B/nest-next" "orchestrator=4570 builder=4060 integrator=4070 provisioner=3840 reviewer=3680 spec-writer=3530 validator=2340 total=26070"'
+t "spring-maven: fixed load of each agent under its ceiling" 'under "$B/spring-maven" "orchestrator=4330 builder=3790 provisioner=3640 reviewer=3540 spec-writer=3290 validator=2170 total=20730"'
+bash "$REPO/scripts/context-load.sh" "$B/nest-next" > "$S/out" 2>&1; rc=$?
+t "context-load: one row per agent, with what it preloads" '[[ $rc -eq 0 ]] && [[ $(grep -c "" "$S/out") -eq 9 ]] && grep -q "^builder .* gate-and-commit worktree$" "$S/out" && grep -q "^spec-writer .* grilling$" "$S/out" && grep -q "^total " "$S/out"'
+t "context-load: no installed team is an error" '! bash "$REPO/scripts/context-load.sh" "$S/guard" > /dev/null 2>&1 && ! bash "$REPO/scripts/context-load.sh" > /dev/null 2>&1'
+# the `##` titles are anchors: /team, the docs and the other agents point at a section by its name
+A="$B/nest-next/.claude/agents"; K="$B/nest-next/.claude/skills"
+sections() { grep '^## ' "$1" | cut -c4- | paste -sd'|' -; }
+H_orchestrator='Project context|Team|Change or ad-hoc task|Change cycle|Resuming a change|Flow rules|Model and effort by task type|When delegating|When to stop and ask the user'
+H_spec_writer='Sources (priority order)|When creating a change|Proposal critique|Provisional decisions|When archiving|Task marks|After compaction|When done, return'
+H_provisioner='Responsibilities|Rules|Environment and safety|Task marks|After compaction|Ad-hoc task|When done, return'
+H_builder='Before coding|When implementing|Environment and safety|Task marks|After compaction|Ad-hoc task|When done, return'
+H_integrator='Before coding|Branch and existing code|When implementing|Environment and safety|Task marks|After compaction|Ad-hoc task|When done, return'
+H_reviewer='Before reviewing, read|What to review|Preconditions (check before reviewing)|Automated checks|What to look for|Report — `.ai-team/openspec/changes/<id>/review-report.md`|Round <n> — <yyyy-mm-dd>|Rules|Task marks|After compaction|Ad-hoc task|Cloud review (a separate flow, only when the prompt says so)|When done, return'
+H_validator='When you act|Before starting: code review approved|Process|Report — `.ai-team/openspec/changes/<id>/validation-report.md`|Bugs|Limitations / not tested|Rules|Task marks|After compaction|Ad-hoc task|When done, return'
+H_gate='Fronts|During the section|Commit|Declared state|Closing the section|Push|Reviewer findings|Ad-hoc task'
+H_worktree='Open, in every round|Artifacts stay in the main checkout|Environment|Integrate, only when the orchestrator says so|Prohibited'
+t "sections: orchestrator and spec-writer" '[[ $(sections "$A/orchestrator.md") == "$H_orchestrator" && $(sections "$A/spec-writer.md") == "$H_spec_writer" ]]'
+t "sections: provisioner, builder and integrator" '[[ $(sections "$A/provisioner.md") == "$H_provisioner" && $(sections "$A/builder.md") == "$H_builder" && $(sections "$A/integrator.md") == "$H_integrator" ]]'
+t "sections: reviewer and validator" '[[ $(sections "$A/reviewer.md") == "$H_reviewer" && $(sections "$A/validator.md") == "$H_validator" ]]'
+t "sections: gate-and-commit and worktree" '[[ $(sections "$K/gate-and-commit/SKILL.md") == "$H_gate" && $(sections "$K/worktree/SKILL.md") == "$H_worktree" ]]'
+# three blocks stay in every agent's own file, word for word: the language rule, the task marks and what to do
+# after a compaction. They are what an agent still has when the conversation was summarized.
+whole_lines() { # whole_lines <lines-file> <file>...: every line of the first file is a whole line of each other file
+  local want="$1" f; shift
+  [[ -s $want ]] || return 1
+  for f in "$@"; do [[ -z "$(grep -Fxv -f "$f" "$want")" ]] || return 1; done
+}
+grep -A2 '^Write every reply to the user' "$A/builder.md" > "$S/lang"
+sed -n '/^## Task marks/,/^## After compaction/p' "$A/builder.md" | sed -n '2,6p' > "$S/marks"
+{ sed -n '/^## After compaction/,$p' "$A/builder.md" | sed -n '2p;4,6p'; } > "$S/compact"
+t "every agent: the language rule, in the same words" '[[ $(grep -c "" "$S/lang") -eq 3 ]] && has "whatever the language" "$S/lang" && whole_lines "$S/lang" "$A"/*.md'
+t "every subagent: the task marks, in the same words" '[[ $(grep -c "" "$S/marks") -eq 5 ]] && has "task.sh start <change-id> <task-id> <your agent name>" "$S/marks" && has "If the script is missing, go on." "$S/marks" && whole_lines "$S/marks" "$A"/{spec-writer,provisioner,builder,integrator,reviewer,validator}.md'
+t "every subagent: after a compaction, in the same words" '[[ $(grep -c "" "$S/compact") -eq 4 ]] && has "the summary starts with" "$S/compact" && has "ask the orchestrator in the reply, do not guess." "$S/compact" && whole_lines "$S/compact" "$A"/{spec-writer,provisioner,builder,integrator,reviewer,validator}.md'
+# the rules that keep the flow honest sit in the text of the agent that must follow them (its own file or a skill
+# it preloads), never only in a file read on demand
+each_has() { local ph="$1" f; shift; for f in "$@"; do has "$ph" "$f" || return 1; done; }
+t "integrity: recorded commits, the gate at the head, no real resource" 'has "Once a commit is recorded, never rewrite it" "$K/gate-and-commit/SKILL.md" && has "The integration accepts only a gate recorded at" "$K/gate-and-commit/SKILL.md" && has "never point the suite at a real resource" "$K/gate-and-commit/SKILL.md"'
+t "integrity: a refused integration is not forced by hand" 'has "Do not merge by hand" "$K/worktree/SKILL.md" && has "not touch a report or a marker to get past the check" "$K/worktree/SKILL.md"'
+t "integrity: environment prohibitions in each agent that runs commands" 'each_has "\`kill\`/\`pkill\`" "$A"/{provisioner,builder,integrator,validator}.md'
+t "integrity: each role says what it does not do" 'has "you do not fix" "$A/reviewer.md" && has "do not fix code" "$A/validator.md" && has "You do not write application code" "$A/spec-writer.md" && has "You do not write code" "$A/orchestrator.md"'
+
 echo "▸ worktree"
 # the integrate merge needs a git identity; the CI Linux runner has none
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
