@@ -207,19 +207,47 @@ try {
   assert.deepEqual(fs.readdirSync(path.dirname(two)), ['tasks.md'], 'no lock and no temporary file left');
   // a lock whose process is gone, and one held for too long, are taken over
   const lock = two + '.lock', now = () => String(Math.floor(Date.now() / 1000));
-  const hold = (pid, at) => { fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'pid'), `${pid}\n`); fs.writeFileSync(path.join(lock, 'at'), `${at}\n`); };
+  const hold = (pid, at) => fs.writeFileSync(lock, `${pid} ${at}\n`);
   hold(2147483646, now());
   r = run('two', 'integration', 'builder'); assert.equal(r.status, 0, r.stderr); assert.equal(decl(two).stage, 'integration'); assert.ok(!fs.existsSync(lock));
   hold(process.pid, String(Number(now()) - 60));
   r = run('two', 'archived', 'queue'); assert.equal(r.status, 0, r.stderr); assert.equal(decl(two).stage, 'archived'); assert.ok(!fs.existsSync(lock));
   // a lock that is alive and recent is respected: the run waits, gives up and writes nothing
   const live = mk('live', ONE, 'build · waiting: builder');
-  fs.mkdirSync(live + '.lock'); fs.writeFileSync(path.join(live + '.lock', 'pid'), `${process.pid}\n`); fs.writeFileSync(path.join(live + '.lock', 'at'), `${now()}\n`);
+  fs.writeFileSync(live + '.lock', `${process.pid} ${now()}\n`);
   const liveBefore = fs.readFileSync(live, 'utf8');
   r = runEnv({ AI_TEAM_STATE_WAIT_S: '1' }, 'live', 'build', 'builder');
   assert.equal(r.status, 4); assert.match(r.stderr, new RegExp(`locked by another state\\.sh \\(pid ${process.pid}\\)`));
   assert.equal(fs.readFileSync(live, 'utf8'), liveBefore); assert.ok(fs.existsSync(live + '.lock'), "another run's lock is not removed");
   fs.rmSync(live + '.lock', { recursive: true });
+  // a lock nobody signed (its run died between creating and writing it) is respected while fresh, taken over once old
+  fs.writeFileSync(live + '.lock', '');
+  r = runEnv({ AI_TEAM_STATE_WAIT_S: '1' }, 'live', 'build', 'builder'); assert.equal(r.status, 4, 'a fresh unsigned lock is someone starting');
+  const old = new Date(Date.now() - 180000); fs.utimesSync(live + '.lock', old, old);
+  r = run('live', 'build', 'integrator'); assert.equal(r.status, 0, r.stderr); assert.ok(!fs.existsSync(live + '.lock'), 'an old unsigned lock is taken over');
+  // a run whose lock was taken from it writes nothing and leaves the other's lock alone
+  const lost = mk('lost', ONE, 'build · waiting: builder'); const lostBefore = fs.readFileSync(lost, 'utf8');
+  slow = start({ AI_TEAM_STATE_PAUSE_S: '1' }, 'lost', 'build', 'integrator', 'slow');
+  await sleep(400); fs.writeFileSync(lost + '.lock', `${process.pid} ${now()}\n`);
+  r = await slow; assert.equal(r.status, 4); assert.match(r.stderr, /lost the lock/);
+  assert.equal(fs.readFileSync(lost, 'utf8'), lostBefore); assert.ok(fs.existsSync(lost + '.lock'), 'the lock that replaced it stays');
+  fs.rmSync(lost + '.lock');
+  // the lock is exclusive: three fronts registering at the same instant are all recorded, every time
+  for (let i = 0; i < 25; i++) {
+    const many = mk(`many${i}`, ONE, 'build · waiting: orchestrator');
+    const rs = await Promise.all(['builder', 'integrator', 'provisioner'].map((d) => start({}, `many${i}`, 'build', d)));
+    for (const x of rs) assert.equal(x.status, 0, x.stderr);
+    const fronts = (head(many).match(/<!-- fronts: (.*?) -->/) || [])[1] || '';
+    assert.deepEqual(fronts.split(', ').sort(), ['builder', 'integrator', 'provisioner'], `round ${i}: no registration lost (${fronts})`);
+    assert.deepEqual(fs.readdirSync(path.dirname(many)), ['tasks.md'], 'no lock left');
+  }
+  // a note derived in an attempt that was thrown away does not leak into the next one: the task was ticked meanwhile
+  const leak = mk('leak', '## 1. Backend (builder)\n- [ ] 1.1 a\n', 'build · waiting: builder');
+  assert.equal(run('leak', 'build', 'builder').status, 0);
+  slow = start({ AI_TEAM_STATE_PAUSE_S: '1' }, 'leak', 'close', 'builder');
+  await sleep(400); fs.writeFileSync(leak, fs.readFileSync(leak, 'utf8').replace('- [ ] 1.1', '- [x] 1.1'));
+  r = await slow; assert.equal(r.status, 0, r.stderr);
+  assert.equal(decl(leak).stage, 'review'); assert.ok(!/open tasks/.test(head(leak)), `no stale note: ${head(leak)}`);
   // the file is replaced in one step (a new inode, never truncated) and keeps its permissions; a link keeps pointing where it did
   fs.chmodSync(live, 0o600); const ino = fs.statSync(live).ino;
   assert.equal(run('live', 'build', 'builder').status, 0);

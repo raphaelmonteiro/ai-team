@@ -144,11 +144,13 @@ manifest() { # the front set by front(): one block, on stdout
 }
 # the front set by front() → 0 when it may be integrated; else 1, with one "  - reason" line per problem in WHY
 verify() {
-  local ch head commits c w recorded reviewed last gate g gsha pair pairs ok=0 val vat tok=0 reason tier st
-  WHY=""
+  local ch head commits c w recorded reviewed last gate g gsha pair pairs ok=0 val vat sec3 tok=0 reason tier st
+  WHY="" VERIFIED_HEAD=""
   why() { WHY="$WHY  - $*"$'\n'; }
-  head="$(git -C "$REPO" rev-parse "refs/heads/$BR")"
-  commits="$(commits_of)"
+  # a git failure here is a refusal, never "nothing to check"
+  head="$(git -C "$REPO" rev-parse --verify -q "refs/heads/$BR^{commit}")" || { why "branch $BR does not exist in $REPO"; return 1; }
+  commits="$(commits_of 2>/dev/null)" || { why "cannot list the commits of $BR over $WORK in $REPO (is the working branch there?)"; return 1; }
+  VERIFIED_HEAD="$head"
   [[ -n "$commits" ]] || return 0   # nothing of its own: nothing to check
   if [[ -n "$APPROVED" && "$head" != "$APPROVED"* ]]; then
     why "the head of $BR is $(git -C "$REPO" rev-parse --short "$head"), not the approved $APPROVED: what came after the review has to be reviewed"
@@ -165,8 +167,9 @@ verify() {
   fi
   recorded="$(grep -E '<!--[[:space:]]*(commits|applied):' "$ch/tasks.md" | hex_words | tr '\n' ' ')"
   if [[ -f "$ch/review-report.md" ]]; then
-    reviewed="$(grep -E '^[[:space:]]*Commits reviewed:' "$ch/review-report.md" | hex_words | tr '\n' ' ')"
-    last="$(grep -E '^[[:space:]]*Result:' "$ch/review-report.md" | tail -n 1 | sed -E 's/^[[:space:]]*Result:[[:space:]]*//')"
+    # the round's own lines start at column 0; the same words quoted inside a finding do not count
+    reviewed="$(grep -E '^Commits reviewed:' "$ch/review-report.md" | hex_words | tr '\n' ' ')"
+    last="$(grep -E '^Result:' "$ch/review-report.md" | tail -n 1 | sed -E 's/^Result:[[:space:]]*//')"
     [[ "$last" == APPROVED* ]] || why "the last review round is not APPROVED (Result: ${last:-missing})"
   else
     reviewed=""
@@ -182,10 +185,12 @@ verify() {
     gsha="${g%% *}"
     [[ "$gsha" =~ ^[0-9a-f]{7,40}$ && "$head" == "$gsha"* ]] || continue
     ok=1; pairs=0
-    for pair in ${g#* }; do
-      [[ "$pair" == *=* ]] || continue
+    for pair in ${g#"$gsha"}; do
       pairs=$((pairs + 1))
-      [[ "${pair##*=}" == 0 ]] || why "the gate recorded at $gsha is red ($pair)"
+      case "$pair" in
+        *=*) [[ "${pair#*=}" == 0 ]] || why "the gate recorded at $gsha is red ($pair)" ;;
+        *) why "the gate line at $gsha has a word that is not a name=code pair ($pair)" ;;
+      esac
     done
     [[ $pairs -gt 0 ]] || why "the gate line at $gsha has no result (name=code pairs)"
   done < <(grep -E '<!--[[:space:]]*gate:' "$ch/tasks.md" || true)
@@ -210,16 +215,20 @@ verify() {
     done
   done < <(grep -E '<!--[[:space:]]*tests:' "$ch/tasks.md" || true)
   [[ $tok -eq 1 ]] || why "no tests line of tasks.md cites the head $(git -C "$REPO" rev-parse --short "$head"): record <!-- tests: <sha> unit=… integration=… contract=… e2e=… -->"
-  # validation, when section 3 has tasks
-  if awk '/^## /{ on = ($2 ~ /^3/) } on && /^[[:space:]]*[-*][[:space:]]*\[.?\]/{ f = 1 } END { exit !f }' "$ch/tasks.md"; then
+  # validation: section 3 has tasks (a report approved at this head) or the waiver line; neither is not a waiver
+  sec3="$(awk '/^## /{ on = ($2 ~ /^3/) } on' "$ch/tasks.md")"
+  if grep -qE '^[[:space:]]*([-*]|[0-9]+[.)])[[:space:]]*\[.?\]' <<< "$sec3"; then
     if [[ -f "$ch/validation-report.md" ]]; then
-      val="$(grep -oE 'Result:[[:space:]]*[A-Z]+' "$ch/validation-report.md" | tail -n 1 | sed -E 's/Result:[[:space:]]*//')"
+      # the verdict is on the report's title line (or on a line of its own); the word quoted in a bug does not count
+      val="$(grep -E '^(# .*[[:space:]]|)Result:[[:space:]]*[A-Z]+' "$ch/validation-report.md" | tail -n 1 | sed -E 's/.*Result:[[:space:]]*([A-Z]+).*/\1/')"
       [[ "$val" == APPROVED ]] || why "the validation is not APPROVED (Result: ${val:-missing})"
-      vat="$(grep -E '^[[:space:]]*Validated at:' "$ch/validation-report.md" | hex_words | tr '\n' ' ')"
+      vat="$(grep -E '^Validated at:' "$ch/validation-report.md" | hex_words | tr '\n' ' ')"
       cited "$head" "$vat" || why "validation-report.md was not written for the head $(git -C "$REPO" rev-parse --short "$head") (its \"Validated at:\" line): what changed after the validation has to be validated"
     else
       why "section 3 has validation tasks and ${ch#"$PROJ"/}/validation-report.md does not exist"
     fi
+  elif ! grep -qE '^[[:space:]]*Validation waived by ' <<< "$sec3"; then
+    why "section 3 of tasks.md has neither validation tasks nor the waiver line (Validation waived by <who> on <date>: <reason>)"
   fi
   [[ -z "$WHY" ]]
 }
@@ -282,7 +291,8 @@ case "$CMD" in
       if has_commits "$REPO"; then
         echo "wt: $BR is already integrated into $WORK; nothing to do" >&2
         tip="$(git -C "$REPO" rev-parse "refs/heads/$BR")"
-        m="$(git -C "$REPO" rev-list --first-parent --parents HEAD | awk -v t="$tip" '$3 == t { print $1; exit }')"
+        # no early exit in awk: on a long history it would close the pipe on git and end the script
+        m="$(git -C "$REPO" rev-list --first-parent --parents HEAD | awk -v t="$tip" '$3 == t && m == "" { m = $1 } END { print m }')"
         git -C "$REPO" rev-parse --short "${m:-HEAD}"
       else
         echo "wt: $BR has no commits of its own; nothing to integrate" >&2
@@ -294,7 +304,8 @@ case "$CMD" in
       printf 'wt: %s cannot be integrated into %s; nothing was integrated (hand back to the orchestrator):\n%s' "$BR" "$WORK" "$WHY" >&2
       exit 1
     fi
-    if ! out="$(git -C "$REPO" merge -q --no-ff --no-edit -m "Merge $BR" "$BR" 2>&1)"; then
+    # what is merged is the commit that was checked, not whatever the branch name points at by now
+    if ! out="$(git -C "$REPO" merge -q --no-ff --no-edit -m "Merge $BR" "$VERIFIED_HEAD" 2>&1)"; then
       git -C "$REPO" merge --abort 2>/dev/null || true
       echo "$out" >&2
       if grep -q CONFLICT <<< "$out"; then why="conflict"; else why="the merge failed (git output above)"; fi
