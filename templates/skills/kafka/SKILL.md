@@ -67,6 +67,27 @@ documents wins over this file.
 - Consumer and producer settings live in configuration (`application.yml`,
   `@ConfigurationProperties`), per environment, not in code.
 {{/if}}
+{{#if SKILL_NESTJS}}
+
+## Node clients (kafkajs, NestJS microservices)
+- The message handler resolves only when the work is done: a promise left
+  floating lets the offset move past a message that was not processed.
+- An exception thrown from the handler makes the client deliver the same
+  message again: bound it (count the attempts, then publish to the
+  dead-letter topic and return).
+- Work longer than the session timeout takes the consumer out of the group
+  and the message comes back: send the heartbeat during long work, or take
+  smaller batches.
+- One producer, connected once and reused; producer and consumer disconnect
+  on shutdown (`onModuleDestroy`), so the group rebalances at once.
+- The result of a send is awaited, with acknowledgement from all in-sync
+  replicas (do not lower the client's `acks`).
+- In NestJS, `@EventPattern` is for events (no reply) and `@MessagePattern`
+  for request and reply; where a failing event handler ends is decided and
+  tested.
+- A Kafka message is outside input: parsed and validated with the project's
+  schema library before use.
+{{/if}}
 
 ## Serialization
 - The serializer and the deserializer are explicit and the same contract on

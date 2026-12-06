@@ -118,6 +118,9 @@ Rules of a stack, one file each, in `.claude/skills/<name>/SKILL.md`. They are i
 | `postgresql` | PostgreSQL | a migration, a table, an index, a query or a transaction |
 | `java-spring-boot` | Spring Boot | controllers, services, repositories, entities, configuration |
 | `testing-java` | Java or Kotlin | writing, fixing or reviewing a test |
+| `nestjs` | NestJS | a module, controller, provider, guard, pipe or entity |
+| `react-nextjs` | React or Next.js | a component, a page, a hook or a call to the API; with Next.js, also Server and Client Components, Server Actions and caching |
+| `testing-typescript` | a TypeScript or JavaScript front | writing, fixing or reviewing a test |
 | `security-checks` | any framework | authentication, authorization, outside input, secrets, personal data, a new dependency |
 
 The choice reads `BACKEND_STACK` and `FRONTEND_STACK`, so fixing the stack line fixes the choice. To decide by hand:
@@ -135,7 +138,7 @@ A skill you edited is kept, like an agent. A generated one that is no longer cho
 | Area | Detected |
 |---|---|
 | Layout | single package, `backend/`+`frontend/`, `apps/*`, `packages/*`, `services/*`, workspaces (pnpm/yarn/npm, turbo, nx, lerna), nested git repos |
-| Node | NestJS, Express, Fastify, Hono, Koa, Adonis; React, Vue, Angular, Svelte, Solid; Next, Nuxt, Remix, SvelteKit, Astro, TanStack Start; Prisma, TypeORM, Drizzle, Mongoose, Sequelize, MikroORM; Jest, Vitest, Mocha, Playwright, Cypress; pnpm/yarn/bun/npm/deno |
+| Node | NestJS, Express, Fastify, Hono, Koa, Adonis; React, Vue, Angular, Svelte, Solid; Next, Nuxt, Remix, SvelteKit, Astro, TanStack Start; Prisma, TypeORM, Drizzle, Mongoose, Sequelize, MikroORM; the database by its driver or the provider in `prisma/schema.prisma` (the connection URL is never read); Kafka and RabbitMQ clients; the Next.js router (App, Pages or both); Jest, Vitest, Mocha, Supertest, Testing Library, MSW, Testcontainers, Playwright, Cypress; pnpm/yarn/bun/npm/deno |
 | PHP | Laravel, Symfony, Slim, CakePHP, CodeIgniter; PHPUnit, Pest, Pint, php-cs-fixer, PHPStan/Larastan, Psalm |
 | Python | FastAPI, Django, Flask, Litestar; SQLAlchemy, SQLModel, Tortoise; pytest, ruff, black, flake8, mypy, pyright; uv/poetry/pipenv/pdm/pip |
 | JVM | Maven and Gradle (Groovy or Kotlin DSL, version catalog), read as text and never run: Spring Boot/Quarkus/Micronaut/Ktor, the persistence library, the database, Kafka/RabbitMQ, Flyway/Liquibase, Testcontainers; unit and integration tests, lint, format, build and run through the nearest wrapper |

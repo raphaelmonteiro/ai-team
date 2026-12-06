@@ -113,6 +113,24 @@ mkdir -p "$S/make-int"; cp "$F/go-api/go.mod" "$S/make-int/"; printf 'test:\n\tg
 detect "$S/make-int"
 t "make: test-integration is the integration command" '[[ $BACKEND_CMD_INTEGRATION == "make test-integration" && -z $BACKEND_CMD_E2E ]]'
 
+detect "$F/nest-next"
+t "nest+next: api is the backend, web the frontend" '[[ $LAYOUT == monorepo && $BACKEND_DIR == apps/api && $FRONTEND_DIR == apps/web && $BACKEND_FRAMEWORK == NestJS/Fastify ]]'
+t "nest+next: PostgreSQL from the Prisma schema, Kafka from the client" '[[ $BACKEND_STACK == *Prisma*PostgreSQL*Kafka*typescript* ]]'
+t "nest+next: the frontend claims no database or broker" '[[ $FRONTEND_STACK != *PostgreSQL* && $FRONTEND_STACK != *Kafka* ]]'
+t "nest+next: App Router in the framework line" '[[ $FRONTEND_FRAMEWORK == "Next.js App Router (TanStack Query Zod)" ]]'
+t "nest+next: test tools of each side" '[[ $BACKEND_TEST_RUNNER == "Jest + Supertest + Testcontainers" && $FRONTEND_TEST_RUNNER == "Vitest + Testing Library + MSW + Playwright" ]]'
+t "nest+next: unit, integration and e2e commands" '[[ $BACKEND_CMD_INTEGRATION == "pnpm test:integration" && $BACKEND_CMD_E2E == "pnpm test:e2e" && $FRONTEND_CMD_E2E == "pnpm e2e" && -z $FRONTEND_CMD_INTEGRATION ]]'
+mkdir -p "$S/next-pages/pages" "$S/next-both/app" "$S/next-both/src/pages"
+for d in next-pages next-both; do echo '{ "name": "x", "dependencies": { "next": "15", "react": "19", "@prisma/client": "^6" } }' > "$S/$d/package.json"; done
+detect "$S/next-pages"
+t "next: Pages Router by its folder, no database without a schema or a driver" '[[ $FRONTEND_FRAMEWORK == "Next.js Pages Router" && $BACKEND_STACK != *PostgreSQL* && $BACKEND_STACK != *SQLite* ]]'
+detect "$S/next-both"
+t "next: both routers while a project migrates" '[[ $FRONTEND_FRAMEWORK == "Next.js App + Pages Router" ]]'
+detect "$F/laravel-inertia"
+t "laravel: an app folder is not a Next.js router" '[[ $FRONTEND_FRAMEWORK != *Router* ]]'
+detect "$F/next-app"
+t "next-app: App Router from src/app, SQLite from its driver" '[[ $FRONTEND_FRAMEWORK == "Next.js App Router" && $BACKEND_STACK == *Drizzle*SQLite* ]]'
+
 detect "$F/empty"
 t "empty: nothing detected, no error" '[[ $HAS_BACKEND == 0 && $HAS_FRONTEND == 0 && $PROJECT_NAME == empty ]]'
 
@@ -278,7 +296,10 @@ t "spring: the seven stack skills its stack asks for" '( for d in $SK; do [[ -f 
 t "spring: skills listed in the context, preloaded by no agent" 'has ".claude/skills/kafka/SKILL.md\`: a Kafka producer" $P/.claude/project-context.md && has "skills: gate-and-commit, worktree" $P/.claude/agents/builder.md && ! grep -lE "^skills:.*(kafka|postgresql|contract|testing-java|spring|security-checks)" $P/.claude/agents/*.md'
 t "spring: the orchestrator names the skills a task touches" 'has "**Stack skills:**" $P/.claude/agents/orchestrator.md && has "Name only what the task touches" $P/.claude/agents/orchestrator.md'
 t "spring: the Kafka skill has the Spring part and the generated marker" 'has "## Spring for Apache Kafka" $P/.claude/skills/kafka/SKILL.md && tail -1 $P/.claude/skills/kafka/SKILL.md | grep -q "ai-team:generated cksum=" && has "integration \`./mvnw -q verify\`" <(tr "\n" " " < $P/.claude/skills/testing-java/SKILL.md)'
-t "stack skills: every template has its name, a description and no slash command" '( for d in $SK; do f=$REPO/templates/skills/$d/SKILL.md; has "name: $d" $f && has "user-invocable: false" $f && grep -q "^description: ." $f || exit 1; done ) && [[ "$(sed -nE "s/^STACK_SKILL_NAMES=\"(.*)\"$/\1/p" $REPO/install.sh)" == "$SK" ]]'
+ALLSK="$(sed -nE "s/^STACK_SKILL_NAMES=\"(.*)\"$/\1/p" "$REPO/install.sh")"
+t "stack skills: every template has its name, a description and no slash command" '( for d in $ALLSK; do f=$REPO/templates/skills/$d/SKILL.md; has "name: $d" $f && has "user-invocable: false" $f && grep -q "^description: ." $f || exit 1; done ) && [[ " $ALLSK " == *" kafka "* ]]'
+t "stack skills: every name of the installer has a template and a line in the context" '( for d in $ALLSK; do [[ -f $REPO/templates/skills/$d/SKILL.md ]] && has ".claude/skills/$d/SKILL.md" $REPO/templates/project-context.md || exit 1; done ) && [[ $(printf "%s\n" $ALLSK | wc -l) -eq 10 ]]'
+t "spring: no TypeScript skill in a Java service" '[[ ! -e $P/.claude/skills/nestjs && ! -e $P/.claude/skills/react-nextjs && ! -e $P/.claude/skills/testing-typescript ]]'
 Q="$F/fastapi-single"
 t "fastapi: only the skills its stack asks for" '[[ -f $Q/.claude/skills/api-contract/SKILL.md && -f $Q/.claude/skills/postgresql/SKILL.md && -f $Q/.claude/skills/security-checks/SKILL.md && ! -e $Q/.claude/skills/kafka && ! -e $Q/.claude/skills/event-contract && ! -e $Q/.claude/skills/java-spring-boot && ! -e $Q/.claude/skills/testing-java ]] && ! has "skills/kafka" $Q/.claude/project-context.md && ! has "Spring for Apache Kafka" $Q/.claude/skills/postgresql/SKILL.md'
 printf '\nmy note\n' >> "$P/.claude/skills/postgresql/SKILL.md"
@@ -314,6 +335,17 @@ t "laravel: skill covers the 3 sections" 'has "\`2. Frontend\`, same package" $P
 
 P="$F/empty"; inst "$P"
 t "empty: installs with a warning"     'grep -q "no recognized package" "$S/out" && [[ -f $P/.claude/agents/orchestrator.md ]]'
+# TypeScript full stack: builder and integrator, the skills of its stack and none of the JVM ones
+N="$F/nest-next"; inst "$N"
+t "nest+next: builder and integrator"   '[[ -f $N/.claude/agents/builder.md && -f $N/.claude/agents/integrator.md ]] && has "skills: gate-and-commit, worktree" $N/.claude/agents/integrator.md'
+t "nest+next: the skills of its stack"  '( for d in api-contract event-contract kafka postgresql nestjs react-nextjs testing-typescript security-checks; do [[ -f $N/.claude/skills/$d/SKILL.md ]] || exit 1; done ) && [[ ! -e $N/.claude/skills/java-spring-boot && ! -e $N/.claude/skills/testing-java ]]'
+t "nest+next: listed in the context, read on demand" 'has ".claude/skills/react-nextjs/SKILL.md\`: a component" $N/.claude/project-context.md && has "(Server and Client Components, Server Actions, caching)" $N/.claude/project-context.md && has ".claude/skills/nestjs/SKILL.md" $N/.claude/project-context.md'
+t "nest+next: the Next.js part and the Node part of Kafka, no Spring" 'has "## Next.js" $N/.claude/skills/react-nextjs/SKILL.md && has "A Server Action is a public endpoint" $N/.claude/skills/react-nextjs/SKILL.md && has "## Node clients" $N/.claude/skills/kafka/SKILL.md && ! has "## Spring for Apache Kafka" $N/.claude/skills/kafka/SKILL.md'
+t "nest+next: test commands of both sides in the testing skill" 'has "backend: unit \`pnpm run test" $N/.claude/skills/testing-typescript/SKILL.md && has "integration \`pnpm test:integration\`" $N/.claude/skills/testing-typescript/SKILL.md && has "browser scripts \`pnpm e2e\`" $N/.claude/skills/testing-typescript/SKILL.md'
+t "nest+next: the integrator tests the client against the contract" 'has "Tests, by level" $N/.claude/agents/integrator.md && has "(the contract level), never from what the backend" $N/.claude/agents/integrator.md'
+mkdir -p "$S/react-vite/src"; echo '{ "name": "spa", "scripts": { "test": "vitest run" }, "dependencies": { "react": "^19" }, "devDependencies": { "vite": "^6", "vitest": "^3", "typescript": "^5" } }' > "$S/react-vite/package.json"
+inst "$S/react-vite"
+t "react without Next.js: the skill without the Next.js part" '! has "## Next.js" $S/react-vite/.claude/skills/react-nextjs/SKILL.md && has "## Components and state" $S/react-vite/.claude/skills/react-nextjs/SKILL.md && ! head -5 $S/react-vite/.claude/skills/react-nextjs/SKILL.md | grep -q "Next.js" && [[ ! -e $S/react-vite/.claude/skills/nestjs && -f $S/react-vite/.claude/skills/testing-typescript/SKILL.md ]]'
 t "empty: no stack skill"                '[[ ! -e $P/.claude/skills/api-contract && ! -e $P/.claude/skills/security-checks ]] && ! has "## Stack skills" $P/.claude/project-context.md'
 
 P="$F/monorepo-nested-git"; rm -rf "$P/.claude"

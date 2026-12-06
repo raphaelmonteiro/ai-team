@@ -77,8 +77,11 @@ written in this file (English), whatever the language.
   integration of that feature is complete.
 - Real API errors show up in the UI; never confirm a false success. Handle
   loading, 401/403/404/409/422 as in design.md.
-- Tests: unit tests cover rules and edge cases (validation, states, permission,
-  mapping); **one base-flow browser script per integrated
+- Tests, by level (`.claude/project-context.md`, "Test levels"): unit tests
+  cover rules and edge cases (validation, states, permission, mapping); the
+  API client and the screens that call it run against a stub built from the
+  contract in `design.md` (the contract level), never from what the backend
+  happens to answer; **one base-flow browser script per integrated
   screen**, no edge cases. Bug found by the validator: fix it with a unit test
   that reproduces it; a script only if it is a base-flow failure.
 - Gate, commit, `tasks.md` markers, push and fixing a finding
