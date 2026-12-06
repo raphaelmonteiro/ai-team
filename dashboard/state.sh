@@ -35,10 +35,11 @@
 # nothing and exits 0. `review` asked directly (older agent files) is accepted with at most one front open and no
 # open task, and refused (exit 3) otherwise. Any other stage clears the fronts.
 #
-# Concurrent runs. The file is read, changed and replaced under a lock (`tasks.md.lock/` next to it, taken over
-# when its process is gone or after 30 s); right before the replacement tasks.md is compared with what was read,
-# and the run starts over when someone edited it meanwhile; the replacement is one rename, so a reader sees the
-# old file or the new one, never half of it, and the permissions are kept.
+# Concurrent runs. The file is read, changed and replaced under a lock (the file `tasks.md.lock` next to it, taken
+# over when its process is gone or after 30 s; a run that lost the lock writes nothing); right before the
+# replacement tasks.md is compared with what was read, and the run starts over when someone edited it meanwhile;
+# the replacement is one rename, so a reader sees the old file or the new one, never half of it, and the
+# permissions are kept.
 #
 # exit: 0 written (or shown, or nothing to do), 2 wrong call, 3 move refused, 4 tasks.md not found, not writable
 # or locked by another run for too long.
@@ -156,33 +157,45 @@ fi
 
 [[ -w "$file" ]] || { echo "state: $rel is not writable" >&2; exit 4; }
 
-# one writer at a time: a lock folder next to tasks.md, with the pid and the time of whoever holds it
+# one writer at a time: a lock file next to tasks.md holding "<pid> <epoch>" of whoever holds it. The shell
+# creates it itself, with noclobber (an exclusive create): a mkdir is not used because some implementations
+# report success when the folder is already there, and then two runs hold the lock
 lock="$file.lock" locked=0 snap="" new=""
-cleanup() { rm -f "${snap:-}" "${new:-}" 2>/dev/null; if [[ $locked -eq 1 ]]; then rm -rf "$lock"; fi; return 0; }
+lock_mine() { local l; l="$(cat "$lock" 2>/dev/null || true)"; [[ "${l%% *}" == "$$" ]]; }
+take_lock() { ( set -o noclobber; printf '%s %s\n' "$$" "$(date +%s)" > "$lock" ) 2>/dev/null; }
+cleanup() { rm -f "${snap:-}" "${new:-}" 2>/dev/null; if [[ $locked -eq 1 ]] && lock_mine; then rm -f "$lock"; fi; return 0; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 wait_s="${AI_TEAM_STATE_WAIT_S:-10}"; [[ "$wait_s" =~ ^[0-9]+$ ]] || wait_s=10
-tries=$((wait_s * 10))
-while ! mkdir "$lock" 2>/dev/null; do
-  pid="$(cat "$lock/pid" 2>/dev/null || true)"; at="$(cat "$lock/at" 2>/dev/null || true)"; now="$(date +%s)"
+tries=$((wait_s * 10)); held_re='^[0-9]+ [0-9]+$'
+while ! take_lock; do
+  held="$(cat "$lock" 2>/dev/null || true)"; pid="${held%% *}"; at="${held##* }"; now="$(date +%s)"
   stale=0
-  if [[ "$pid" =~ ^[0-9]+$ ]] && ! kill -0 "$pid" 2>/dev/null; then stale=1; fi          # its process is gone
-  if [[ "$at" =~ ^[0-9]+$ ]] && (( now - at > 30 )); then stale=1; fi                      # or it has held it too long
+  if [[ "$held" =~ $held_re ]]; then
+    if ! kill -0 "$pid" 2>/dev/null; then stale=1; fi          # its process is gone
+    if (( now - at > 30 )); then stale=1; fi                   # or it has held it too long
+  elif [[ -e "$lock" && -n "$(find "$lock" -mmin +1 2>/dev/null)" ]]; then
+    stale=1; pid=""                                            # nobody wrote who holds it, for over a minute
+  else pid=""
+  fi
   if [[ $stale -eq 1 ]]; then
-    # taken over by whoever renames it first; the loser of that race just tries the mkdir again
-    if mv "$lock" "$lock.stale.$$" 2>/dev/null; then rm -rf "$lock.stale.$$"; fi
+    # the stale lock is taken away by a rename. If what the rename took is not the lock judged stale (another run
+    # had already taken over), it goes back, without replacing a lock created in between
+    if mv "$lock" "$lock.stale.$$" 2>/dev/null; then
+      if [[ "$(cat "$lock.stale.$$" 2>/dev/null || true)" != "$held" ]]; then ln "$lock.stale.$$" "$lock" 2>/dev/null || true; fi
+      rm -rf "$lock.stale.$$"
+    fi
     continue
   fi
   if (( tries <= 0 )); then echo "state: $rel is locked by another state.sh${pid:+ (pid $pid)}; nothing written, run it again" >&2; exit 4; fi
   tries=$((tries - 1)); sleep 0.1
 done
 locked=1
-echo "$$" > "$lock/pid"; date +%s > "$lock/at"
 
 # one attempt: read tasks.md, decide, build the new file. Returns 0 when there is something to write (in $new),
 # 10 when there is nothing to write; exits on a refusal. Reads the snapshot in $snap, never the live file twice.
 attempt() {
-  local current cur_stage cur_who open left pending ok to_stage to_who line
+  local current cur_stage cur_who open left pending ok to_stage to_who line n="$note"   # n: this attempt's note
   current="$(state_of "$snap")"; cur_stage="$(stage_of "$current")"; cur_who="$(waiting_of "$current")"
   open="$(fronts_of "$snap")"
   case "$cur_stage" in build|fix) ;; *) open="" ;; esac     # fronts only mean something while the devs work
@@ -200,13 +213,13 @@ attempt() {
       to_stage="$cur_stage"; to_who="$cur_who"
       in_list "$cur_who" "$left" || to_who="${left%% *}"
       open="$left"
-      [[ -n "$note" ]] || note="$(note_of "$current")"      # the round's note is still about the front that is left
+      [[ -n "$n" ]] || n="$(note_of "$current")"      # the round's note is still about the front that is left
       msg="state: $change stays in $cur_stage (waiting: $to_who; fronts still open: ${left// /, })"
       if [[ "$to_who" == "$cur_who" ]]; then keep_line=1; fi
     elif [[ -n "$pending" ]]; then
       # nobody is on the tasks left: the orchestrator hands the next section to its dev
       to_stage="$cur_stage"; to_who="orchestrator"; open=""
-      [[ -n "$note" ]] || note="open tasks: ${pending:0:120}"
+      [[ -n "$n" ]] || n="open tasks: ${pending:0:120}"
       msg="state: $change stays in $cur_stage (waiting: orchestrator; sections 0 to 2 still have open tasks: $pending)"
     else
       to_stage="review"; to_who="reviewer"; open=""
@@ -254,11 +267,11 @@ attempt() {
 
   since="$(date -u +%Y-%m-%dT%H:%MZ)"
   line="<!-- state: $to_stage · waiting: $to_who · since: $since"
-  [[ -n "$note" ]] && line="$line · note: $note"
+  [[ -n "$n" ]] && line="$line · note: $n"
   line="$line -->"
   [[ "${keep_line:-0}" -eq 1 && -n "$current" ]] && line="$current"      # nothing of the line changed: its clock stays
   fronts=""; [[ -n "$open" ]] && fronts="<!-- fronts: ${open// /, } -->"
-  [[ -n "$msg" ]] || msg="state: $change ${cur_stage:-none} → $to_stage (waiting: $to_who, since $since)${note:+ · note: $note}"
+  [[ -n "$msg" ]] || msg="state: $change ${cur_stage:-none} → $to_stage (waiting: $to_who, since $since)${n:+ · note: $n}"
 
   # replace the first state line of the header, drop any other there and any fronts line; the fronts line goes
   # right under it. No state line: add it under the `# ` title (or on top when there is none)
@@ -295,6 +308,8 @@ while :; do
   attempt; rc=$?
   if [[ $rc -eq 10 ]]; then echo "$msg"; exit 0; fi
   [[ -n "${AI_TEAM_STATE_PAUSE_S:-}" ]] && sleep "$AI_TEAM_STATE_PAUSE_S"   # tests: time for another writer to get in
+  # a run whose lock was taken from it (held too long, or judged stale by mistake) writes nothing
+  lock_mine || { echo "state: lost the lock on $rel to another state.sh; nothing written, run it again" >&2; exit 4; }
   if cmp -s "$file" "$snap"; then
     if cmp -s "$new" "$snap"; then rm -f "$new"; new=""          # nothing to change (a repeated close)
     elif [[ -L "$file" ]]; then cat "$new" > "$file" || { echo "state: could not rewrite $rel" >&2; exit 4; }   # a link keeps pointing where it did
