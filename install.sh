@@ -253,7 +253,7 @@ install_copied_skill() { # team | onboarding | dream
 
 # wt.sh is copied as it is (a marker would break bash): an untouched copy follows the source, like the skills above, and
 # an edited one is kept. cksum of each published version; append the new one whenever it changes (a test checks)
-WT_SUMS="1449288390 3020975498 3253732371 1850125062 728392449 2874326514"
+WT_SUMS="1449288390 3020975498 3253732371 1850125062 728392449 2874326514 178797841"
 wt_published() { [[ " $WT_SUMS " == *" $(cksum < "$1" | cut -d' ' -f1) "* ]]; }
 install_wt() {
   local s="$SRC/templates/skills/worktree/wt.sh" d="$DEST/skills/worktree/wt.sh"
