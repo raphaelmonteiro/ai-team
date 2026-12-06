@@ -27,6 +27,12 @@ Repo conventions. Environment, gate commands and machine facts: see `docs/enviro
 - `project-context.md`: above `<!-- ai-team:notes -->` is regenerated; below is preserved (`install.sh:298-309`).
 - Copied skills (team, onboarding, dream, grilling, grill-me) and the dashboard have no cksum and are not overwritten without `--force`.
 - `templates/skills/worktree/wt.sh` is copied without rendering; when it changes, append its cksum to `WT_SUMS` in `install.sh`.
+- Agent text (`templates/agents/`, the skills an agent preloads, `project-context.md`) is carried in every round, so it has a budget:
+  - Say a rule once, in the file of the agent that follows it. What another role does is not repeated; an explanation stays only when it keeps an agent from working around the rule. A paragraph that applies to some projects only goes inside `{{#if}}`.
+  - Role limits, environment prohibitions and integrity rules stay in the agent's own file or in a skill of its `skills:` field, never only in a file read on demand.
+  - The `##` titles, the bold labels and the protocol markers are anchors: `/team`, the docs and the tests look for them. Reword the text around them, not the anchor.
+  - `scripts/context-load.sh <project>` prints what each agent carries. `tests/run.sh` ("agent text") holds a ceiling per agent: raise one in the same commit as the text that needs it, with the reason in the message.
+  - A change that could alter what an agent does, and not only how the rule is worded: see [benchmark.md](benchmark.md).
 
 ## Tests
 - `tests/run.sh` (detector, render, installer): no framework. Write `t "description" 'condition'` (`tests/run.sh:23`); the condition is a string evaluated with `eval`. Helpers: `detect`, `inst`, `has`.

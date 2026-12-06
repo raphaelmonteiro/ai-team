@@ -78,7 +78,7 @@ Why: Claude Code protects the whole `.claude/` folder (every Write/Edit asks, an
 - `lib/render.sh`: template engine.
 - `lib/workers.sh`: the machine's test workers and the test command that reads them.
 - `templates/`: agents and skills (with `{{...}}`) and copied files.
-- `scripts/`: utilities. `export.sh` exports agents back to a profile; `mascot.mjs` draws the mascot: the walking live mark (an inline `<symbol>`, `--symbol`, pasted into `index.html` and `hub.html`) and the favicon (`--favicon-url`, pasted into the pages' `<head>`).
+- `scripts/`: utilities. `export.sh` exports agents back to a profile; `context-load.sh <project>` prints the words each installed agent always carries (its file, `project-context.md` and the skills it preloads), the number `tests/run.sh` holds a ceiling for; `mascot.mjs` draws the mascot: the walking live mark (an inline `<symbol>`, `--symbol`, pasted into `index.html` and `hub.html`) and the favicon (`--favicon-url`, pasted into the pages' `<head>`).
 - `dashboard/`: dashboard and hub in Node.
 - `tests/`: `run.sh`, `fixtures.sh`, `*.test.mjs`.
 - `docs/`: `configuration.md` (installer and conf reference), `workflow.md` (the team's cycle), `dashboard.md` (guide), `dashboard-reference.md`, `dashboard-roadmap.md`, `environment.md`, `tech-debt.md`, and this file.
