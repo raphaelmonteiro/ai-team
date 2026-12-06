@@ -198,7 +198,7 @@ verify() {
   if grep -qE '^[[:space:]]*([-*]|[0-9]+[.)])[[:space:]]*\[.?\]' <<< "$sec3"; then
     if [[ -f "$ch/validation-report.md" ]]; then
       # the verdict is on the report's title line (or on a line of its own); the word quoted in a bug does not count
-      val="$(grep -E '^(# .*[[:space:]]|)Result:[[:space:]]*[A-Z]+' "$ch/validation-report.md" | tail -n 1 | sed -E 's/.*Result:[[:space:]]*([A-Z]+).*/\1/')"
+      val="$(grep -E '^(# .*[[:space:]])?Result:[[:space:]]*[A-Z]+' "$ch/validation-report.md" | tail -n 1 | sed -E 's/.*Result:[[:space:]]*([A-Z]+).*/\1/')"
       [[ "$val" == APPROVED ]] || why "the validation is not APPROVED (Result: ${val:-missing})"
       vat="$(grep -E '^Validated at:' "$ch/validation-report.md" | hex_words | tr '\n' ' ')"
       cited "$head" "$vat" || why "validation-report.md was not written for the head $(git -C "$REPO" rev-parse --short "$head") (its \"Validated at:\" line): what changed after the validation has to be validated"
