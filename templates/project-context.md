@@ -83,8 +83,11 @@
 {{#unless BACKEND_GATE}}
   - (no command detected; fill in `BACKEND_CMD_*` in `.claude/ai-team.conf`)
 {{/unless}}
+{{#if BACKEND_CMD_INTEGRATION}}
+- integration tests (not part of the quick gate; run when a section closes): `{{BACKEND_CMD_INTEGRATION}}`
+{{/if}}
 {{#if BACKEND_CMD_E2E}}
-- e2e / integration (not part of the quick gate): `{{BACKEND_CMD_E2E}}`
+- e2e (not part of the quick gate): `{{BACKEND_CMD_E2E}}`
 {{/if}}
 {{#if BACKEND_CMD_DEV}}
 - Run locally: `{{BACKEND_CMD_DEV}}`
@@ -120,6 +123,9 @@
 {{#unless FRONTEND_GATE}}
   - (no command detected; fill in `FRONTEND_CMD_*` in `.claude/ai-team.conf`)
 {{/unless}}
+{{#if FRONTEND_CMD_INTEGRATION}}
+- integration tests (outside the quick gate; run when a section closes): `{{FRONTEND_CMD_INTEGRATION}}`
+{{/if}}
 {{#if FRONTEND_CMD_E2E}}
 - Browser scripts / e2e (outside the quick gate): `{{FRONTEND_CMD_E2E}}`
 {{/if}}
@@ -132,6 +138,15 @@
 
 {{/unless}}
 {{/if}}
+## Test levels
+Four levels, each proving what the others do not. A dev closes a section with the state of each one in
+`tasks.md` (`<!-- tests: <sha> unit=… integration=… contract=… e2e=… -->`): `passed`, `failed`, `skipped`
+(with the reason) or `n/a` (the change has nothing at that level). A level that did not run is never `passed`.
+- **unit**: rules, calculation, validation, states, permission, mapping; no network, database or broker. Every rule and edge case of the change. Part of the quick gate.
+- **integration**: the code against the real dependency (database, broker, cache, HTTP client of another service), on an isolated instance (a container or a test instance), never a shared or production one. Due when the change touches a query, a migration, a transaction, a producer, a consumer, serialization or a client.
+- **contract**: what one side promises the other (an HTTP request and response, an event's schema), checked against the recorded contract on the side that changed. Due when the change alters something another service or the frontend consumes.
+- **e2e**: the base flow through the system's boundary; few tests, no edge cases. Due when the change adds or alters a flow a user or a client goes through.
+
 ## Reference documents (reading order)
 {{#if DOCS_CONTEXT}}
 - Context for agents: {{DOCS_CONTEXT}}

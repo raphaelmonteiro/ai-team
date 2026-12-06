@@ -101,5 +101,89 @@ echo '{ "name": "api", "scripts": {"build":"tsc","test":"vitest run","lint":"esl
 echo '{ "name": "web", "scripts": {"build":"vite build","lint":"eslint .","typecheck":"tsc -b"}, "dependencies": {"vue":"^3","pinia":"^2"}, "devDependencies": {"vite":"^6","typescript":"^5"} }' > "$P/apps/web/package.json"
 echo '{ "name": "shared" }' > "$P/packages/shared/package.json"
 
+# --- Spring Boot on Maven: Java backend only (PostgreSQL, Kafka, Flyway, Testcontainers, Failsafe);
+#     jackson-module-kotlin is there to prove a dependency name does not make the project Kotlin
+P="$S/spring-maven"; mkdir -p "$P/src/main/java/com/acme/orders" "$P/src/test/java/com/acme/orders" "$P/src/main/resources/db/migration"
+cat > "$P/pom.xml" <<'EOF'
+<project>
+  <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.4.0</version></parent>
+  <artifactId>orders</artifactId>
+  <dependencies>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-jpa</artifactId></dependency>
+    <dependency><groupId>org.springframework.kafka</groupId><artifactId>spring-kafka</artifactId></dependency>
+    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
+    <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId></dependency>
+    <dependency><groupId>com.fasterxml.jackson.module</groupId><artifactId>jackson-module-kotlin</artifactId></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
+  </dependencies>
+  <build><plugins>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-checkstyle-plugin</artifactId></plugin>
+    <plugin><groupId>com.diffplug.spotless</groupId><artifactId>spotless-maven-plugin</artifactId></plugin>
+  </plugins></build>
+</project>
+EOF
+printf '#!/bin/sh\n' > "$P/mvnw"; chmod +x "$P/mvnw"
+printf '# orders\n\nOrder service.\n' > "$P/README.md"
+gi "$P"
+
+# --- Gradle Kotlin DSL with Java sources: the build file's extension is not the language;
+#     dependencies through the version catalog, an integrationTest suite, Liquibase
+P="$S/gradle-kts-java"; mkdir -p "$P/src/main/java/com/acme" "$P/src/integrationTest/java" "$P/gradle"
+cat > "$P/build.gradle.kts" <<'EOF'
+plugins {
+    java
+    checkstyle
+    id("org.springframework.boot") version "3.4.0"
+    id("com.diffplug.spotless") version "7.0.0"
+}
+dependencies {
+    implementation(libs.spring.boot.starter.web)
+    implementation(libs.spring.kafka)
+    implementation(libs.liquibase.core)
+    runtimeOnly(libs.postgresql)
+}
+testing { suites { val integrationTest by registering(JvmTestSuite::class) } }
+EOF
+cat > "$P/gradle/libs.versions.toml" <<'EOF'
+[libraries]
+spring-boot-starter-web = { module = "org.springframework.boot:spring-boot-starter-web" }
+spring-kafka = { module = "org.springframework.kafka:spring-kafka" }
+liquibase-core = { module = "org.liquibase:liquibase-core" }
+postgresql = { module = "org.postgresql:postgresql" }
+EOF
+printf '#!/bin/sh\n' > "$P/gradlew"; chmod +x "$P/gradlew"
+
+# --- Ktor in Kotlin, no wrapper, ktlint and detekt
+P="$S/ktor-kotlin"; mkdir -p "$P/src/main/kotlin"
+cat > "$P/build.gradle.kts" <<'EOF'
+plugins {
+    kotlin("jvm") version "2.1.0"
+    id("io.ktor.plugin") version "3.0.0"
+    id("org.jlleitschuh.gradle.ktlint") version "12.1.0"
+    id("io.gitlab.arturbosch.detekt") version "1.23.7"
+}
+dependencies { implementation("io.ktor:ktor-server-core") }
+EOF
+
+# --- Gradle multi-project: the wrapper is at the root, the service two folders below
+P="$S/gradle-multi"; mkdir -p "$P/services/orders/src/main/java"
+echo 'include("services:orders")' > "$P/settings.gradle.kts"
+printf '#!/bin/sh\n' > "$P/gradlew"; chmod +x "$P/gradlew"
+cat > "$P/services/orders/build.gradle" <<'EOF'
+plugins { id 'java'; id 'org.springframework.boot' version '3.4.0' }
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    runtimeOnly 'com.mysql:mysql-connector-j'
+}
+EOF
+
+# --- Node with the three test levels as separate scripts
+P="$S/node-tiers"; mkdir -p "$P/src"
+echo '{ "name": "tiers", "scripts": { "test": "jest", "test:integration": "jest -c jest.int.json", "test:e2e": "jest -c jest.e2e.json" }, "dependencies": { "express": "^5" }, "devDependencies": { "jest": "^30" } }' > "$P/package.json"
+touch "$P/package-lock.json"
+
 # --- empty folder (nothing recognized)
 mkdir -p "$S/empty"

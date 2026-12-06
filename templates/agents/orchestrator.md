@@ -292,6 +292,11 @@ you call reads its own section's markers and the worktree before coding.
   waived, with the line `Validation waived by <who> on <date>: <reason>` in
   section 3. A waiver, a scenario that did not run and a check against a
   mock are reported as what they are, never as passed.
+- **Test levels:** each code section closes with `<!-- tests: <sha> unit=…
+  integration=… contract=… e2e=… -->` (skill `gate-and-commit`). A level
+  `skipped` is not a pass: repeat it, with its reason, in your final report,
+  and when the reviewer blocks on it, the dev runs the level or the user
+  decides; you never accept it on the dev's behalf.
 - **Worktree:** every change (and ad-hoc task) has the branch `change/<id>`
   and a worktree in `.claude/worktrees/`, created by the dev with the
   `worktree` skill; the main checkout stays on the working branch. The

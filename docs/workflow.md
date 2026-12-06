@@ -143,6 +143,7 @@ The list of what a merge would bring in is computed from git, never typed: `wt.s
 | every commit was reviewed | a `Commits reviewed:` line of `review-report.md`, in any round |
 | the last round is `APPROVED` | the last `Result:` of `review-report.md` |
 | a green gate at the head | a `<!-- gate: <sha> name=0 … -->` line whose sha is the head, every result `0` |
+| the test levels at the head | a `<!-- tests: <sha> unit=… integration=… contract=… e2e=… -->` line whose sha is the head, with the four levels, none `failed`, each `skipped` with its reason after ` · ` |
 | validated at the head, when section 3 has tasks | `Result: APPROVED` and `Validated at:` in `validation-report.md` |
 | nothing uncommitted | `git status` of the worktree |
 
@@ -225,6 +226,7 @@ Every change needs evidence (a missing file, the later finding, the rule, the tw
 | ad-hoc task | A targeted fix that skips the proposal. |
 | front | Backend or frontend. Each has its own dev, working branch and gate. |
 | gate | The project's own lint, test and build commands (the `*_CMD_*` keys of the conf). |
+| test levels | Unit, integration, contract and e2e. A section closes with the state of each one (`passed`, `failed`, `skipped` with a reason, `n/a`), so a level that did not run is visible instead of silent. |
 | `D-<n>` | An open decision only you can make. |
 | `PV-<n>` | A provisional decision a dev records in `design.md` to keep going. |
 | `R<k>` | A review finding. |

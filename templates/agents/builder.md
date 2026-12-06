@@ -70,8 +70,13 @@ written in this file (English), whatever the language.
 - Repeated commands and two tabs are normal scenarios: define the
   result of the repetition; never duplicate a side effect.
 - Never return ORM entities directly; use output DTOs/schemas.
-- Tests: unit tests for rules, policies and workflow (covering every rule and
-  edge case: calculation, validation, states, permission, concurrency, audit);
+- Tests, by level (`.claude/project-context.md`, "Test levels"): unit tests
+  for rules, policies and workflow (covering every rule and edge case:
+  calculation, validation, states, permission, concurrency, audit); an
+  integration test for what the change does against a real dependency (a
+  query, a migration, a transaction, a producer, a consumer, a client of
+  another service), on an isolated instance; a contract test when the change
+  alters what another service{{#if HAS_FRONTEND}} or the frontend{{/if}} consumes;
   **one base-flow e2e suite per change** (few tests, no edge cases)
   plus an access-denied scenario when there is a dedicated HTTP route.{{#if BACKEND_TEST_DIR}} Tests
   live in `{{BACKEND_TEST_DIR}}/`, mirroring `{{BACKEND_SRC_DIR}}/`.{{/if}} Bug found by the validator:

@@ -2,7 +2,7 @@
 # ai-team — project detector.
 #
 # Reads the project (package.json, composer.json, pyproject, go.mod, Cargo.toml,
-# Gemfile, Makefile, docker-compose, git, docs/…) and prints to stdout the
+# Gemfile, pom.xml, build.gradle, Makefile, docker-compose, git, docs/…) and prints to stdout the
 # .claude/ai-team.conf variables as KEY='value' (one per line).
 #
 #   lib/detect.sh [project-dir]
@@ -60,6 +60,33 @@ addcmd() { # var cmd
   [[ -n "$cur" ]] && cur="$cur && "
   printf -v "$1" '%s' "$cur$2"
 }
+# text of a JVM package's build: pom.xml, or the Gradle build files plus the version catalog (the
+# package's or the root's) when the build takes its dependencies from it (libs.…)
+jvm_build_text() { # dir
+  local d="$1" f t
+  if [[ -f "$d/pom.xml" ]]; then cat "$d/pom.xml"; return 0; fi
+  t="$(cat "$d"/build.gradle* 2>/dev/null || true)"
+  printf '%s\n' "$t"
+  [[ "$t" == *libs.* ]] || return 0
+  for f in "$d/gradle/libs.versions.toml" "$ROOT/gradle/libs.versions.toml"; do
+    if [[ -f "$f" ]]; then cat "$f"; break; fi
+  done
+  return 0
+}
+# the build read by jvm_build_text names this dependency or plugin
+jvm_has() { [[ "$JVM_TEXT" == *"$1"* ]]; }
+# wrapper of a JVM build: the package's own or the nearest one above it, up to the project root
+# ("./mvnw", "../../gradlew"); the plain tool when there is none
+jvm_wrapper() { # dir wrapper fallback
+  local d="$1" up="./"
+  while :; do
+    if [[ -x "$d/$2" ]]; then printf '%s%s' "$up" "$2"; return 0; fi
+    [[ "$d" == "$ROOT" || "$d" == "/" || "$d" == "." ]] && break
+    d="$(dirname "$d")"
+    if [[ "$up" == "./" ]]; then up="../"; else up="../$up"; fi
+  done
+  printf '%s' "$3"
+}
 # path relative to the root
 rel() { local p="${1#$ROOT}"; p="${p#/}"; printf '%s' "${p:-.}"; }
 
@@ -97,9 +124,9 @@ is_pkg() {
 }
 
 detect_pkg() { # dir -> P_*
-  local d="$1" f run="" back="" front="" lang="" pm="" orm="" db="" test="" ts=0
+  local d="$1" f run="" back="" front="" lang="" pm="" orm="" db="" msg="" mig="" test="" ts=0
   P_LANG="" P_FRAMEWORK="" P_ROLE="" P_PM="" P_STACK="" P_TEST="" P_SRC="" P_TESTDIR=""
-  P_CMD_LINT="" P_CMD_FORMAT="" P_CMD_TYPECHECK="" P_CMD_TEST="" P_CMD_E2E="" P_CMD_BUILD="" P_CMD_DEV=""
+  P_CMD_LINT="" P_CMD_FORMAT="" P_CMD_TYPECHECK="" P_CMD_TEST="" P_CMD_INTEGRATION="" P_CMD_E2E="" P_CMD_BUILD="" P_CMD_DEV=""
   P_DOCS="" P_NAME="" P_DESC=""
 
   # ---- PHP ----------------------------------------------------------------
@@ -215,20 +242,62 @@ detect_pkg() { # dir -> P_*
   fi
 
   # ---- JVM ----------------------------------------------------------------
-  if [[ -f "$d/pom.xml" ]]; then
-    lang="java"; pm="maven"
-    grep -q 'spring-boot' "$d/pom.xml" && back="Spring Boot"
-    grep -q 'quarkus' "$d/pom.xml" && back="Quarkus"
-    grep -q 'kotlin' "$d/pom.xml" && lang="kotlin"
-    local mw="./mvnw"; [[ -x "$d/mvnw" ]] || mw="mvn"
-    test="JUnit"; P_CMD_TEST="$mw -q test"; P_CMD_BUILD="$mw -q -DskipTests package"
-  elif [[ -f "$d/build.gradle" || -f "$d/build.gradle.kts" ]]; then
-    lang="java"; pm="gradle"
-    [[ -f "$d/build.gradle.kts" ]] && lang="kotlin"
-    cat "$d"/build.gradle* 2>/dev/null | grep -q 'spring-boot' && back="Spring Boot"
-    cat "$d"/build.gradle* 2>/dev/null | grep -q 'ktor' && back="Ktor"
-    local gw="./gradlew"; [[ -x "$d/gradlew" ]] || gw="gradle"
-    test="JUnit"; P_CMD_TEST="$gw test"; P_CMD_BUILD="$gw build -x test"
+  # what the build declares (dependencies and plugins), read as text; nothing is compiled or run
+  if [[ -f "$d/pom.xml" || -f "$d/build.gradle" || -f "$d/build.gradle.kts" ]]; then
+    local jw jtasks="" jre
+    JVM_TEXT="$(jvm_build_text "$d")"
+    lang="java"; test="JUnit"
+    # Kotlin by its plugin or its sources, never by the build file's extension or a dependency's name
+    if jvm_has 'kotlin-maven-plugin' || jvm_has 'org.jetbrains.kotlin' || jvm_has 'kotlin("' || [[ -d "$d/src/main/kotlin" ]]; then lang="kotlin"; fi
+    jvm_has 'spring-boot' && back="Spring Boot"
+    jvm_has 'io.micronaut' && back="Micronaut"
+    jvm_has 'quarkus' && back="Quarkus"
+    if jvm_has 'io.ktor' || jvm_has 'ktor-server'; then back="Ktor"; fi
+    # a Maven module takes its framework from the root pom (the parent)
+    if [[ -z "$back" && -f "$d/pom.xml" && "$d" != "$ROOT" && -f "$ROOT/pom.xml" ]]; then
+      if grep -q 'spring-boot' "$ROOT/pom.xml"; then back="Spring Boot"; elif grep -q 'quarkus' "$ROOT/pom.xml"; then back="Quarkus"; fi
+    fi
+    jvm_has 'spring-boot-starter-jdbc' && orm="Spring JDBC"
+    jvm_has 'mybatis' && orm="MyBatis"
+    jvm_has 'jooq' && orm="jOOQ"
+    if jvm_has 'hibernate-core' || jvm_has 'hibernate-orm'; then orm="Hibernate"; fi
+    jvm_has 'spring-boot-starter-data-r2dbc' && orm="Spring Data R2DBC"
+    jvm_has 'spring-boot-starter-data-jpa' && orm="Spring Data JPA"
+    jvm_has 'h2database' && db="H2"
+    jvm_has 'mongodb' && db="MongoDB"
+    jvm_has 'mariadb-java-client' && db="MariaDB"
+    jvm_has 'mysql-connector' && db="MySQL"
+    jvm_has 'postgresql' && db="PostgreSQL"
+    if jvm_has 'spring-boot-starter-data-redis' || jvm_has 'jedis' || jvm_has 'lettuce'; then db="${db:+$db + }Redis"; fi
+    jvm_has 'kafka' && msg="Kafka"
+    if jvm_has 'spring-rabbit' || jvm_has 'spring-boot-starter-amqp' || jvm_has 'amqp-client'; then msg="${msg:+$msg + }RabbitMQ"; fi
+    jvm_has 'liquibase' && mig="Liquibase"
+    jvm_has 'flyway' && mig="Flyway"
+    jvm_has 'testcontainers' && test="JUnit + Testcontainers"
+    if [[ -f "$d/pom.xml" ]]; then
+      pm="maven"; jw="$(jvm_wrapper "$d" mvnw mvn)"
+      P_CMD_TEST="$jw -q test"; P_CMD_BUILD="$jw -q -DskipTests package"
+      # Failsafe runs in verify, after the unit tests: Maven has no standard switch for the integration tests alone
+      jvm_has 'maven-failsafe-plugin' && P_CMD_INTEGRATION="$jw -q verify"
+      jvm_has 'maven-checkstyle-plugin' && P_CMD_LINT="$jw -q checkstyle:check"
+      jvm_has 'spotless-maven-plugin' && P_CMD_FORMAT="$jw -q spotless:check"
+      [[ "$back" == "Spring Boot" ]] && P_CMD_DEV="$jw spring-boot:run"
+      [[ "$back" == "Quarkus" ]] && P_CMD_DEV="$jw quarkus:dev"
+    else
+      pm="gradle"; jw="$(jvm_wrapper "$d" gradlew gradle)"
+      P_CMD_TEST="$jw test"; P_CMD_BUILD="$jw build -x test"
+      if jvm_has 'integrationTest'; then P_CMD_INTEGRATION="$jw integrationTest"; P_CMD_BUILD="$P_CMD_BUILD -x integrationTest"; fi
+      # the checkstyle plugin: the word alone (plugins block), id 'checkstyle' or id("checkstyle")
+      jre=$'(^|[\n \t;{(\'"])checkstyle($|[\n \t;})\'"])'
+      [[ "$JVM_TEXT" =~ $jre ]] && jtasks="checkstyleMain checkstyleTest"
+      jvm_has 'ktlint' && jtasks="${jtasks:+$jtasks }ktlintCheck"
+      jvm_has 'detekt' && jtasks="${jtasks:+$jtasks }detekt"
+      [[ -n "$jtasks" ]] && P_CMD_LINT="$jw $jtasks"
+      jvm_has 'spotless' && P_CMD_FORMAT="$jw spotlessCheck"
+      [[ "$back" == "Spring Boot" ]] && P_CMD_DEV="$jw bootRun"
+      [[ "$back" == "Quarkus" ]] && P_CMD_DEV="$jw quarkusDev"
+      [[ "$back" == "Ktor" ]] && P_CMD_DEV="$jw run"
+    fi
   fi
 
   # ---- .NET ---------------------------------------------------------------
@@ -349,7 +418,8 @@ detect_pkg() { # dir -> P_*
     [[ -z "$P_CMD_TYPECHECK" && $ts -eq 1 ]] && addcmd P_CMD_TYPECHECK "$nexec tsc --noEmit"
     # Jest and Vitest: with the worker limit of the machine that runs the gate (lib/workers.sh)
     for s in test:unit test; do json_script "$f" "$s" && { addcmd P_CMD_TEST "$(limited_test_cmd "$d" "$npm" "$s" "$(json_scripts_block "$f" | json_str /dev/stdin "$s")" "${nrun}$s" "$ROOT")"; break; }; done
-    for s in test:e2e e2e test:integration; do json_script "$f" "$s" && { addcmd P_CMD_E2E "${nrun}$s"; break; }; done
+    for s in test:integration test:int integration; do json_script "$f" "$s" && { addcmd P_CMD_INTEGRATION "${nrun}$s"; break; }; done
+    for s in test:e2e e2e; do json_script "$f" "$s" && { addcmd P_CMD_E2E "${nrun}$s"; break; }; done
     json_script "$f" build && addcmd P_CMD_BUILD "${nrun}build"
     for s in dev start:dev serve start; do json_script "$f" "$s" && { P_CMD_DEV="${nrun}$s"; break; }; done
     json_key "$f" "@biomejs/biome" && [[ -z "$P_CMD_LINT" ]] && addcmd P_CMD_LINT "$nexec biome check ."
@@ -363,7 +433,8 @@ detect_pkg() { # dir -> P_*
     for t in format-check fmt-check check-format format; do make_target "$mf" "$t" && { P_CMD_FORMAT="make $t"; break; }; done
     for t in typecheck type-check types; do make_target "$mf" "$t" && { P_CMD_TYPECHECK="make $t"; break; }; done
     for t in test-unit test; do make_target "$mf" "$t" && { P_CMD_TEST="make $t"; break; }; done
-    for t in test-e2e e2e test-integration; do make_target "$mf" "$t" && { P_CMD_E2E="make $t"; break; }; done
+    for t in test-integration integration-test test-int; do make_target "$mf" "$t" && { P_CMD_INTEGRATION="make $t"; break; }; done
+    for t in test-e2e e2e; do make_target "$mf" "$t" && { P_CMD_E2E="make $t"; break; }; done
     for t in build-app build; do make_target "$mf" "$t" && { P_CMD_BUILD="make $t"; break; }; done
     for t in dev up run serve; do make_target "$mf" "$t" && { P_CMD_DEV="make $t"; break; }; done
   fi
@@ -383,6 +454,8 @@ detect_pkg() { # dir -> P_*
   P_STACK="$P_FRAMEWORK"
   [[ -n "$orm" ]] && P_STACK="$P_STACK, $orm"
   [[ -n "$db" ]] && P_STACK="$P_STACK, $db"
+  [[ -n "$msg" ]] && P_STACK="$P_STACK, $msg"
+  [[ -n "$mig" ]] && P_STACK="$P_STACK, $mig"
   [[ -n "$lang" ]] && P_STACK="$P_STACK, $lang"
   [[ -n "$test" ]] && P_STACK="$P_STACK, $test"
   [[ -n "$pm" ]] && P_STACK="$P_STACK, $pm"
@@ -505,6 +578,7 @@ emit_side() { # PREFIX dir
   printf -v "${P}_CMD_FORMAT" '%s' "$P_CMD_FORMAT"
   printf -v "${P}_CMD_TYPECHECK" '%s' "$P_CMD_TYPECHECK"
   printf -v "${P}_CMD_TEST" '%s' "$P_CMD_TEST"
+  printf -v "${P}_CMD_INTEGRATION" '%s' "$P_CMD_INTEGRATION"
   printf -v "${P}_CMD_E2E" '%s' "$P_CMD_E2E"
   printf -v "${P}_CMD_BUILD" '%s' "$P_CMD_BUILD"
   printf -v "${P}_CMD_DEV" '%s' "$P_CMD_DEV"
@@ -611,18 +685,20 @@ q() { # KEY  → KEY='value' (single quotes escaped)
 # shellcheck source=migrate.sh
 . "$(dirname "${BASH_SOURCE[0]}")/migrate.sh"
 AI_TEAM_CONF_VERSION="$AI_TEAM_CONF_VERSION_CURRENT"
+# stack skills: "auto" lets install.sh pick them from the stack lines; a list of names or "none" overrides it
+STACK_SKILLS=auto
 for k in \
   PROJECT_NAME PROJECT_DESCRIPTION LAYOUT SAME_DIR OTHER_PKGS \
   GIT_DEFAULT_BRANCH GIT_WORK_BRANCH GIT_PROTECTED_BRANCHES GIT_NO_PUSH GIT_REMOTE \
   HAS_BACKEND BACKEND_DIR BACKEND_LANG BACKEND_FRAMEWORK BACKEND_STACK BACKEND_PKG_MANAGER \
   BACKEND_TEST_RUNNER BACKEND_SRC_DIR BACKEND_TEST_DIR BACKEND_OWN_REPO BACKEND_BRANCH BACKEND_DEFAULT_BRANCH BACKEND_PROTECTED_BRANCH \
-  BACKEND_CMD_LINT BACKEND_CMD_FORMAT BACKEND_CMD_TYPECHECK BACKEND_CMD_TEST BACKEND_CMD_E2E BACKEND_CMD_BUILD BACKEND_CMD_DEV \
+  BACKEND_CMD_LINT BACKEND_CMD_FORMAT BACKEND_CMD_TYPECHECK BACKEND_CMD_TEST BACKEND_CMD_INTEGRATION BACKEND_CMD_E2E BACKEND_CMD_BUILD BACKEND_CMD_DEV \
   BACKEND_DOCS BACKEND_DOCS_CONTEXT BACKEND_DOCS_STANDARDS BACKEND_DOCS_ENV BACKEND_DOCS_ARCH \
   HAS_FRONTEND FRONTEND_DIR FRONTEND_LANG FRONTEND_FRAMEWORK FRONTEND_STACK FRONTEND_PKG_MANAGER \
   FRONTEND_TEST_RUNNER FRONTEND_SRC_DIR FRONTEND_TEST_DIR FRONTEND_OWN_REPO FRONTEND_BRANCH FRONTEND_DEFAULT_BRANCH FRONTEND_PROTECTED_BRANCH \
-  FRONTEND_CMD_LINT FRONTEND_CMD_FORMAT FRONTEND_CMD_TYPECHECK FRONTEND_CMD_TEST FRONTEND_CMD_E2E FRONTEND_CMD_BUILD FRONTEND_CMD_DEV \
+  FRONTEND_CMD_LINT FRONTEND_CMD_FORMAT FRONTEND_CMD_TYPECHECK FRONTEND_CMD_TEST FRONTEND_CMD_INTEGRATION FRONTEND_CMD_E2E FRONTEND_CMD_BUILD FRONTEND_CMD_DEV \
   FRONTEND_DOCS FRONTEND_DOCS_CONTEXT FRONTEND_DOCS_STANDARDS FRONTEND_DOCS_ENV FRONTEND_DOCS_ARCH \
   DOCS_README DOCS_CONTEXT DOCS_STANDARDS DOCS_ENV DOCS_ARCH DOCS_OTHER DOCS_LESSONS OPENSPEC_HOME \
   HAS_DOCKER DOCKER_COMPOSE_FILE DOCKERFILES HAS_MAKEFILE MAKE_TARGETS CI \
-  HAS_OPENSPEC OPENSPEC_CLI AI_TEAM_CONF_VERSION
+  STACK_SKILLS HAS_OPENSPEC OPENSPEC_CLI AI_TEAM_CONF_VERSION
 do q "$k"; done

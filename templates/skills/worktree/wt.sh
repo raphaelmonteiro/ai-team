@@ -27,6 +27,8 @@
 #     `<!-- applied: … -->`) and cited in a `Commits reviewed:` line of review-report.md (any round);
 #   - the last `Result:` of review-report.md is APPROVED;
 #   - a `<!-- gate: <sha> name=code … -->` line of tasks.md cites the branch head, with every code 0;
+#   - a `<!-- tests: <sha> unit=… integration=… contract=… e2e=… -->` line cites the head, each level
+#     passed, skipped (with its reason after " · ") or n/a, none failed;
 #   - when section "3. Validation" has tasks, validation-report.md says `Result: APPROVED` and its
 #     `Validated at:` line cites the branch head;
 #   - the worktree has no uncommitted change to a tracked file.
@@ -142,7 +144,7 @@ manifest() { # the front set by front(): one block, on stdout
 }
 # the front set by front() → 0 when it may be integrated; else 1, with one "  - reason" line per problem in WHY
 verify() {
-  local ch head commits c w recorded reviewed last gate g gsha pair pairs ok=0 val vat
+  local ch head commits c w recorded reviewed last gate g gsha pair pairs ok=0 val vat tok=0 reason tier st
   WHY=""
   why() { WHY="$WHY  - $*"$'\n'; }
   head="$(git -C "$REPO" rev-parse "refs/heads/$BR")"
@@ -188,6 +190,26 @@ verify() {
     [[ $pairs -gt 0 ]] || why "the gate line at $gsha has no result (name=code pairs)"
   done < <(grep -E '<!--[[:space:]]*gate:' "$ch/tasks.md" || true)
   [[ $ok -eq 1 ]] || why "no gate line of tasks.md cites the head $(git -C "$REPO" rev-parse --short "$head"): run the gate on it and record it"
+  # the test levels declared at the head: the four of them, none failed, a skipped one with its reason
+  while IFS= read -r gate; do
+    g="$(printf '%s' "$gate" | sed -E 's/.*<!--[[:space:]]*tests:[[:space:]]*//; s/[[:space:]]*-->.*//')"
+    gsha="${g%% *}"
+    [[ "$gsha" =~ ^[0-9a-f]{7,40}$ && "$head" == "$gsha"* ]] || continue
+    tok=1; reason=""
+    case "$g" in *·*) reason="${g#*·}"; g="${g%%·*}" ;; esac
+    for tier in unit integration contract e2e; do
+      st=""
+      for pair in ${g#* }; do case "$pair" in "$tier="*) st="${pair#*=}" ;; esac; done
+      case "$st" in
+        passed|n/a) ;;
+        failed) why "the tests line at $gsha records $tier=failed" ;;
+        skipped) case "$reason" in *"$tier"*) ;; *) why "the tests line at $gsha skips $tier without a reason (after \" · \": $tier: <why it did not run>)" ;; esac ;;
+        "") why "the tests line at $gsha does not say $tier (unit, integration, contract and e2e, each passed, failed, skipped or n/a)" ;;
+        *) why "the tests line at $gsha has an unknown state ($tier=$st)" ;;
+      esac
+    done
+  done < <(grep -E '<!--[[:space:]]*tests:' "$ch/tasks.md" || true)
+  [[ $tok -eq 1 ]] || why "no tests line of tasks.md cites the head $(git -C "$REPO" rev-parse --short "$head"): record <!-- tests: <sha> unit=… integration=… contract=… e2e=… -->"
   # validation, when section 3 has tasks
   if awk '/^## /{ on = ($2 ~ /^3/) } on && /^[[:space:]]*[-*][[:space:]]*\[.?\]/{ f = 1 } END { exit !f }' "$ch/tasks.md"; then
     if [[ -f "$ch/validation-report.md" ]]; then
