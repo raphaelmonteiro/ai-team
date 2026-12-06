@@ -26,18 +26,16 @@
 {{else}}
 - OpenSpec not initialized yet (the ai-team installer creates `{{OPENSPEC_DIR}}/`)
 {{/if}}
-- **The project's own files stay as they are.** Everything the team writes for
-  itself lives in `{{OPENSPEC_DIR}}/` (specs, changes, reports), in `.ai-team/docs/`
-  (the docs it creates) or in `.ai-team/local/` (per machine, out of git: the
-  validator's evidence). `.claude/` holds what Claude Code reads (agents, skills,
-  commands, settings) and the dashboard: Claude Code protects that folder and asks
-  before every write there, so the team's working files never go in it. Never
-  create files for the team at the project root or inside the project's packages.
+- **The project's own files stay as they are.** What the team writes for itself
+  goes in `{{OPENSPEC_DIR}}/` (specs, changes, reports), `.ai-team/docs/` (the docs
+  it creates) or `.ai-team/local/` (per machine, out of git: the validator's
+  evidence). Never in `.claude/` (what Claude Code reads, and the dashboard: every
+  write there asks for permission), at the project root or inside the project's
+  packages.
 {{#if OPENSPEC_IN_AITEAM}}
 - **Run every `openspec` command from `.ai-team/`**: `cd .ai-team && openspec
-  <command>`. The CLI only finds its `openspec/` folder from there, and the
-  paths it prints (`openspec/changes/<id>/…`) are relative to `.ai-team/`: read
-  and write them as `{{OPENSPEC_DIR}}/changes/<id>/…`.
+  <command>`. The paths it prints (`openspec/changes/<id>/…`) are relative to
+  `.ai-team/`: read and write them as `{{OPENSPEC_DIR}}/changes/<id>/…`.
 {{else}}
 - OpenSpec is the team's own, at the project root (`openspec/`): run the CLI from
   the root and keep to the conventions the project already follows there.
@@ -139,7 +137,7 @@
 {{/unless}}
 {{/if}}
 ## Test levels
-Four levels, each proving what the others do not. A dev closes a section with the state of each one in
+Four levels. A dev closes a section with the state of each one in
 `tasks.md` (`<!-- tests: <sha> unit=… integration=… contract=… e2e=… -->`): `passed`, `failed`, `skipped`
 (with the reason) or `n/a` (the change has nothing at that level). A level that did not run is never `passed`.
 - **unit**: rules, calculation, validation, states, permission, mapping; no network, database or broker. Every rule and edge case of the change. Part of the quick gate.
@@ -204,7 +202,7 @@ ones the task touches. A rule in the project's standards documents wins over a s
 - Architecture and decisions: {{DOCS_ARCH}}
 {{/if}}
 {{#if DOCS_LESSONS}}
-- Lessons from past reviews (`L-<n>`, each with a `scope`; the spec-writer promotes a repeated finding at archive, the owner's `/dream` merges duplicates and retires stale ones to `## Retired`, the devs get them as rules in `.claude/rules/ai-team-lessons*.md` when they open that front's code, the reviewer cites them): {{DOCS_LESSONS}}
+- Lessons from past reviews (`L-<n>`, each with a `scope`; the devs get them as rules in `.claude/rules/ai-team-lessons*.md` when they open that front's code, the reviewer cites them, the spec-writer promotes a repeated finding at archive): {{DOCS_LESSONS}}
 {{/if}}
 {{#if DOCS_README}}
 - {{DOCS_README}}
@@ -214,7 +212,7 @@ ones the task touches. A rule in the project's standards documents wins over a s
 {{/if}}
 {{#unless DOCS_STANDARDS}}
 {{#unless BACKEND_DOCS_STANDARDS}}
-- **There is no standards document.** The reviewer uses as its yardstick the change's `design.md`, the conventions visible in the existing code and the general rules (duplication, layers, names, size). Consider creating `.ai-team/docs/standards.md` and pointing `DOCS_STANDARDS` to it.
+- **There is no standards document**: the reviewer and the devs say in their own files what they follow instead. Consider creating `.ai-team/docs/standards.md` and pointing `DOCS_STANDARDS` to it.
 {{/unless}}
 {{/unless}}
 

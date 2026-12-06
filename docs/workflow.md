@@ -116,6 +116,22 @@ On a large change with frontend tasks, the spec-writer also drafts the API contr
 
 </details>
 
+<details>
+<summary>Model and effort of each agent</summary>
+
+Each agent's model and effort are fixed in its file (`model:`, `effort:`), so the orchestrator never passes `effort` in a call (a Claude Code older than 2.1.292 refuses it). The only models it passes are `"opus"` to the spec-writer on a large change and `"haiku"` to a helper.
+
+| Model | Effort | Agent | Why |
+|---|---|---|---|
+| Opus | medium | orchestrator | It coordinates: reads markers, delegates |
+| Opus | high | reviewer | One deep pass decides whether there is another round |
+| Sonnet, Opus on a large change | xhigh | spec-writer | A decision left out of the spec comes back as a `D-<n>` in the middle of the change, and reworking the spec costs as much as the first draft |
+| Sonnet | high | builder, integrator | A fix that breaks a working case costs a round |
+| Sonnet | medium | validator, provisioner | Scripted scenarios and environment work |
+| Haiku | its default | helper | Only simple tasks: record the gate, fix a sha, run `state.sh`, check that a service is up |
+
+</details>
+
 ## Worktrees
 
 Each change is built on its own branch, `change/<id>`, in a git worktree under `.claude/worktrees/`. Your checkout stays on your working branch, free for you. Once the change passes review and testing, the dev merges it into your branch, runs the gate, pushes and removes the worktree. The merge goes through `wt.sh integrate`, which first checks that what it is about to merge is what was reviewed, gated and validated.

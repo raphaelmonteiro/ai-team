@@ -144,3 +144,14 @@ marked with the date and sha of the fix.
 - **Severity:** backlog.
 - **Suggested owner:** provisioner.
 - **State:** open.
+
+## Agent text (`templates/`)
+
+### DT-12: the fixed load of each agent dropped 5%, not the 10% and 12% planned
+- **Location:** `templates/agents/*.md`, `templates/skills/gate-and-commit/SKILL.md`, `templates/skills/worktree/SKILL.md`; the ceilings are in `tests/run.sh` ("agent text").
+- **Origin:** change `reduce-agent-context` (Phase 4 of the technical audit of 2026-12-06). On 2026-12-06 the owner accepted the measured drop, to try it first, and left the rest for a next iteration.
+- **Problem:** the plan asked for 10% less per agent and 12% less for the team. Saying each rule once took 2.4% to 7.4% per agent and 4.8% of the sum (`nest-next`: 27114 → 25803 words; `spring-maven`: 21574 → 20522). What is left is rule: more words only come out by moving text out of what an agent always loads.
+- **Proposal:** move to files read on demand the blocks that serve one kind of round only, each leaving a two-line pointer: "Reviewer findings" (`gate-and-commit`, 328 words), "Integrate" (`worktree`, 266), "When archiving" (spec-writer, 344), "Cloud review" (reviewer, 161) and "Resuming a change" (orchestrator, 197). Estimate: builder −18%, spec-writer −13%, orchestrator −11%, reviewer −6%, validator unchanged, team −13%. It needs `install.sh` to render files besides `SKILL.md`, and it trades a rule that is always loaded for one the agent has to open: run [benchmark.md](benchmark.md) before and after (checks B1.2, B2.1 and B4.1 cover the moved blocks), then lower the ceilings.
+- **Severity:** backlog.
+- **Suggested owner:** provisioner.
+- **State:** open.

@@ -52,21 +52,17 @@ After an approved review (and validation, when there is one), the orchestrator a
 dev to integrate their front:
 
 1. `.claude/skills/worktree/wt.sh integrate <id> <front>`: checks the change
+   (every commit recorded and in a `Commits reviewed:` line of
+   `review-report.md`, last round `APPROVED`, gate and tests lines at the head,
+   validation `APPROVED` at the head when section 3 has tasks, nothing
+   uncommitted; `wt.sh verify <id> <front>` runs it alone and changes nothing)
    and then does the `merge --no-ff` of `change/<id>` into the working
-   branch, in the main checkout; prints the merge sha. The check (`wt.sh
-   verify <id> <front>` runs it alone and changes nothing): every commit of
-   `<working branch>..change/<id>` is recorded in `tasks.md` and listed in a
-   `Commits reviewed:` line of `review-report.md`; the last review round is
-   `APPROVED`; a gate line cites the head with every result `0`; a tests line
-   cites the head with the four levels, none `failed` and each `skipped` with
-   its reason; when section
-   3 has tasks, the validation is `APPROVED` at that head; the worktree has
-   nothing uncommitted. An ad-hoc task has no artifacts: `wt.sh integrate
-   <slug> <front> --approved <sha>`, with the head the reviewer approved.
-   If the check fails, the main checkout is not on the working branch
-   or there is a conflict, the script does not integrate: return the message
-   to the orchestrator. What is missing is a review round, a gate or a
-   validation, and the orchestrator asks for it: do not merge by hand and do
+   branch, in the main checkout; prints the merge sha. An ad-hoc task has no
+   artifacts: `wt.sh integrate <slug> <front> --approved <sha>`, with the head
+   the reviewer approved. If the check fails, the main checkout is not on the
+   working branch or there is a conflict, the script does not integrate and
+   says why: return the message to the orchestrator, which asks for what is
+   missing (a review round, a gate, a validation). Do not merge by hand and do
    not touch a report or a marker to get past the check. A second call on an
    integrated change does nothing and prints the same merge sha.
 2. Run the gate in the main checkout. Red: do not push, do not undo
