@@ -142,12 +142,13 @@ The list of what a merge would bring in is computed from git, never typed: `wt.s
 | every commit is recorded | `<!-- commits: … -->` and `<!-- applied: … -->` in `tasks.md` |
 | every commit was reviewed | a `Commits reviewed:` line of `review-report.md`, in any round |
 | the last round is `APPROVED` | the last `Result:` of `review-report.md` |
-| a green gate at the head | a `<!-- gate: <sha> name=0 … -->` line whose sha is the head, every result `0` |
-| the test levels at the head | a `<!-- tests: <sha> unit=… integration=… contract=… e2e=… -->` line whose sha is the head, with the four levels, none `failed`, each `skipped` with its reason after ` · ` |
+| a green gate at the head | a `<!-- gate: <sha> name=0 … -->` line whose sha is the head, every word a `name=0` pair |
+| the test levels at the head | a `<!-- tests: <sha> unit=… integration=… contract=… e2e=… -->` line whose sha is the head, with the four levels, each stated once, none `failed`, each `skipped` with its reason after ` · `, named by the level (`integration: no Docker here`) |
 | validated at the head, when section 3 has tasks | `Result: APPROVED` and `Validated at:` in `validation-report.md` |
+| a waiver, when section 3 has no task | the line `Validation waived by <who> on <date>: <reason>` in section 3 of `tasks.md` |
 | nothing uncommitted | `git status` of the worktree |
 
-A sha counts by prefix (7 characters or more). A commit, an amend or a rebase after the approval is cited nowhere, so it is refused until a later round reads it: an applied "fix before archiving" item and a merge of the working branch into `change/<id>` get a verification round like any fix. That is also why a change's branch is never rebased or force-pushed: one that fell behind gets a merge. An ad-hoc task has no artifacts and is integrated with `--approved <sha>`, the head the reviewer returned. A refusal lists every reason and changes nothing; a second `integrate` on an integrated change prints the same merge sha. There is no flag to skip the check: integrating something else is a merge you do by hand.
+A sha counts by prefix (7 characters or more). A commit, an amend or a rebase after the approval is cited nowhere, so it is refused until a later round reads it: an applied "fix before archiving" item and a merge of the working branch into `change/<id>` get a verification round like any fix. That is also why a change's branch is never rebased or force-pushed: one that fell behind gets a merge. An ad-hoc task has no artifacts and is integrated with `--approved <sha>`, the head the reviewer returned. `Commits reviewed:`, `Result:` and `Validated at:` count only at the start of a line, so a quoted or indented mention in a finding is not a verdict. A history git cannot list is a refusal, not an empty list. The merge brings in the commit that was verified, not whatever the branch points to a moment later. A refusal lists every reason and changes nothing; a second `integrate` on an integrated change prints the same merge sha. There is no flag to skip the check: integrating something else is a merge you do by hand.
 
 </details>
 

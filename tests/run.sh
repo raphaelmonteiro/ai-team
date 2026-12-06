@@ -437,6 +437,26 @@ art cov "$A $Bc" "$a7 $b7" APPROVED "$b7 lint=0 test=skipped"
 t "integrate: a gate result that is not 0 is not green" 'refused cov "is red (test=skipped)"'
 art cov "$A $Bc" "$a7 $b7" APPROVED "$b7"
 t "integrate: a gate line with no result, refused"   'refused cov "has no result"'
+# the markers are read strictly: a word that is not name=code, a verdict or a sha quoted inside a finding, a
+# numbered task and a section 3 with neither tasks nor a waiver are all refusals
+art cov "$A $Bc" "$a7 $b7" APPROVED "$Bc lint=0 test=1,build=0"
+t "integrate: a red result glued to a green one, refused" 'refused cov "is red (test=1,build=0)"'
+art cov "$A $Bc" "$a7 $b7" APPROVED "$Bc lint=0 test: 1"
+t "integrate: a gate word that is not name=code, refused" 'refused cov "not a name=code pair (test:)"'
+art cov "$A $Bc" "$a7 $b7" "CHANGES REQUESTED" "$Bc lint=0 test=0"; printf '\n### Findings\n- R1 the report said\n  Result: APPROVED when it should not\n' >> "$CH/cov/review-report.md"
+t "integrate: a verdict quoted inside a finding is not the verdict" 'refused cov "last review round is not APPROVED"'
+art cov "$A" "$a7" APPROVED "$Bc lint=0 test=0"; printf '\n### Findings\n- R1 note\n  Commits reviewed: backend %s\n' "$b7" >> "$CH/cov/review-report.md"
+t "integrate: a sha quoted inside a finding was not reviewed" 'refused cov "feat: cov 2 is not in any"'
+art cov "$A $Bc" "$a7 $b7" APPROVED "$Bc lint=0 test=0" "1. [ ] 3.1 Validate the scenarios through the API"
+t "integrate: a numbered validation task still asks for the validation" 'refused cov "validation-report.md does not exist"'
+printf '# Validation — cov   Result: REJECTED\nValidated at: backend %s\n\n## Bugs\n- B1 expected Result: APPROVED on screen\n' "$Bc" > "$CH/cov/validation-report.md"
+t "integrate: the verdict is the report's, not a word in a bug" 'refused cov "the validation is not APPROVED (Result: REJECTED)"'
+rm -f "$CH/cov/validation-report.md"
+art cov "$A $Bc" "$a7 $b7" APPROVED "$Bc lint=0 test=0" "(to be decided)"
+t "integrate: section 3 with neither tasks nor a waiver, refused" 'refused cov "neither validation tasks nor the waiver line"'
+sed -i.bak "s/^BACKEND_BRANCH=.*/BACKEND_BRANCH='nope'/" "$P/.claude/ai-team.conf"
+t "verify: a working branch that is not there is a refusal, not a pass" '! "$W" verify cov backend >/dev/null 2>"$S/err" && has "cannot list the commits" "$S/err"'
+mv "$P/.claude/ai-team.conf.bak" "$P/.claude/ai-team.conf"
 art cov "$A $Bc" "$a7 $b7" APPROVED "$b7 lint=0 test=0" "- [x] 3.1 validate the login"
 t "integrate: validation tasks and no report, refused" 'refused cov "validation-report.md does not exist"'
 printf '# Validation — cov   Result: APPROVED\nValidated at: backend %s\n' "$a7" > "$CH/cov/validation-report.md"
@@ -470,6 +490,10 @@ tier "$A unit=passed contract=n/a e2e=n/a"
 t "integrate: a level left out, refused"             'refused tier "does not say integration"'
 tier "$A unit=ok integration=n/a contract=n/a e2e=n/a"
 t "integrate: an unknown state, refused"             'refused tier "unknown state (unit=ok)"'
+tier "$A unit=failed unit=passed integration=n/a contract=n/a e2e=n/a"
+t "integrate: a level stated twice, refused"         'refused tier "says unit more than once"'
+tier "$A $TL · no integration environment here"
+t "integrate: a reason that does not start with the level, refused" 'refused tier "skips integration without a reason"'
 tier "$A $TL · integration: no Docker on this machine"
 t "integrate: skipped with its reason, merges"       '"$W" integrate tier backend >/dev/null 2>&1 && [[ "$(sha "$BK" HEAD^2)" == "$A" ]]'
 "$W" close tier backend 2>/dev/null
@@ -539,6 +563,12 @@ t "no backend: there is still no frontend front" '! "$W" open infra frontend 2>"
 echo x > "$B/tool.txt"; gc "$B" add tool.txt; gc "$B" commit -qm "chore: tool"
 t "no backend: the integration is checked like any other" '! "$W" integrate infra backend 2>/dev/null && "$W" integrate infra backend --approved "$(sha "$B")" >/dev/null 2>&1 && [[ -f $P/tool.txt ]]'
 "$W" close infra backend 2>/dev/null
+# a long history: the repeated call still answers with the merge commit (it used to die on a closed pipe)
+{ for i in $(seq 1 5000); do printf 'commit refs/heads/main\ncommitter t <t@t> %s +0000\ndata 2\nc\n' "$((1700000000 + i))"; [[ $i -eq 1 ]] && printf 'from refs/heads/main^0\n'; printf '\n'; done; } | git -C "$P" fast-import --quiet
+B="$("$W" open long backend 2>/dev/null)"; echo l > "$B/long.txt"; gc "$B" add long.txt; gc "$B" commit -qm "chore: long"
+M="$("$W" integrate long backend --approved "$(sha "$B")" 2>/dev/null)"
+t "integrate: a repeated call on a long history answers the merge commit" 'out="$("$W" integrate long backend 2>/dev/null)"; rc=$?; [[ $rc -eq 0 && -n "$M" && "$out" == "$M" && $(git -C "$P" rev-list --count HEAD) -gt 5000 ]]'
+"$W" close long backend 2>/dev/null
 
 echo "▸ openspec"
 # fake CLI: logs the call and creates what openspec init would

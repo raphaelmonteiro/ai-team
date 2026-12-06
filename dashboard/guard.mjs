@@ -39,8 +39,10 @@
 // A command is read the way the shell splits it: into simple commands (on && || ; | & ( ) ` and newlines outside quotes) and
 // each into words with the quotes removed. So `cd x && git add -A` is refused and `git log | head` is not, `git -C "/a b" add -A`
 // is seen for what it is, and `echo "git add -A"` is one word of echo. `cd <dir>` and `git -C <dir>` set the folder whose branch
-// the branch rule reads (git is asked only for those subcommands). It is a safety net, not a security boundary: an agent that
-// wraps the command in `sh -c`, `eval`, "$(…)" or a script gets past it, as it would past the prose.
+// the branch rule reads (git is asked only for those subcommands), per subshell, with `pushd`/`popd`; a `cd` to a folder the
+// guard cannot know (`cd "$DIR"`) leaves the folder where it was. The text given to `bash -c` and `eval`, and a "$(…)" inside
+// double quotes, are read as commands too. It is a safety net, not a security boundary: an agent that hides the command in a
+// script, a variable or an alias gets past it, as it would past the prose.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -75,33 +77,88 @@ const STATE_WHY = 'the `<!-- state: … -->` line of tasks.md (and the `<!-- fro
 
 const str = (v) => (typeof v === 'string' ? v : '');
 
-// a command line → its simple commands, [{ text, words }]: split outside quotes on && || ; | & ( ) ` and newlines; `words` are
-// the shell words with quotes and backslashes removed, `text` the piece as written (the env rules read it)
+// a command line → its simple commands, [{ text, words, sub }]: split outside quotes on && || ; | & ( ) ` and newlines.
+// `words` are the shell words with quotes and backslashes removed and without the redirections (`2>&1`, `> file`);
+// `text` is the piece as written (the env rules read it); `sub` names the subshell the piece runs in ('' at the top,
+// '1', '1.2', …), so a `cd` inside `( … )` or `$( … )` does not leak out of it. What the shell does not run is not
+// read as a command: a `#` comment, and the body of a here-document, unless it feeds a shell (`bash <<EOF`). A
+// command substitution inside double quotes is read as the command it is.
+const REDIR_ONLY = /^(?:\d*(?:>>?|<|>\||<>|>&|<&)|&>>?|<<<)$/;
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'eval', 'source', '.', 'xargs', 'ssh', 'sudo', 'env']);
 export function lex(cmd) {
-  const out = []; let words = [], w = '', has = false, q = '', start = -1;
-  const endWord = () => { if (has) words.push(w); w = ''; has = false; };
-  const endPiece = (i) => { endWord(); if (words.length) out.push({ text: cmd.slice(start, i).trim(), words }); words = []; start = -1; };
+  const out = [], sub = [], docs = []; let words = [], w = '', has = false, q = '', start = -1, redir = false, skip = false, subs = 0, tick = false;
+  const endWord = () => {
+    if (has) {
+      if (redir) skip = REDIR_ONLY.test(w);        // `> file`: the target is the next word
+      else if (skip) skip = false;
+      else words.push(w);
+    }
+    w = ''; has = false; redir = false;
+  };
+  const endPiece = (i) => { endWord(); skip = false; if (words.length) out.push({ text: cmd.slice(start, i).trim(), words, sub: sub.join('.') }); words = []; start = -1; };
   for (let i = 0; i < cmd.length; i++) {
     const c = cmd[i], n = cmd[i + 1] || '';
     if (q === "'") { if (c === "'") q = ''; else w += c; continue; }
     if (q === '"') {
       if (c === '"') q = '';
       else if (c === '\\' && /["\\$`\n]/.test(n)) { if (n !== '\n') w += n; i++; }
+      else if ((c === '$' && n === '(') || c === '`') {   // "$(cmd)" and "`cmd`" run cmd
+        let j = c === '`' ? i + 1 : i + 2, depth = 1; const from = j;
+        if (c === '`') while (j < cmd.length && cmd[j] !== '`') j += cmd[j] === '\\' ? 2 : 1;
+        else for (; j < cmd.length; j++) { if (cmd[j] === '(') depth++; else if (cmd[j] === ')' && --depth === 0) break; }
+        const id = `${sub.concat(++subs).join('.')}`;
+        for (const piece of lex(cmd.slice(from, j))) out.push({ ...piece, sub: piece.sub ? `${id}.${piece.sub}` : id });
+        w += '$'; i = j;
+      }
       else w += c;
       continue;
     }
     if (c === '\\' && n === '\n') { i++; continue; }   // a line continuation
-    if (c === '\n' || c === ';' || c === '(' || c === ')' || c === '`') { endPiece(i); continue; }
+    if (c === '#' && !has) { const e = cmd.indexOf('\n', i); i = (e < 0 ? cmd.length : e) - 1; continue; }   // a comment, to the end of its line
+    if (c === '<' && n === '<' && cmd[i + 2] !== '<' && /^\d*$/.test(w)) {   // a here-document: <<[-]WORD
+      let j = i + 2, d = '', dq = ''; const strip = cmd[j] === '-'; if (strip) j++;
+      while (cmd[j] === ' ' || cmd[j] === '\t') j++;
+      for (; j < cmd.length; j++) {
+        const x = cmd[j];
+        if (dq) { if (x === dq) dq = ''; else d += x; continue; }
+        if (x === "'" || x === '"') { dq = x; continue; }
+        if (x === '\\' && cmd[j + 1]) { d += cmd[++j]; continue; }
+        if (/[\s;&|()<>]/.test(x)) break;
+        d += x;
+      }
+      if (start < 0) start = i;
+      w = ''; has = false; redir = false;
+      // its body is data, unless the command is a shell (or unknown yet): then it is read as commands
+      if (d && words.length && !SHELLS.has(words[0].split('/').pop())) docs.push({ d, strip });
+      i = j - 1; continue;
+    }
+    if (c === '\n') {
+      endPiece(i);
+      while (docs.length) {   // skip each pending here-document, up to the line that is its word
+        const { d, strip } = docs.shift(); let k = i + 1;
+        for (;;) {
+          const e = cmd.indexOf('\n', k), line = cmd.slice(k, e < 0 ? cmd.length : e);
+          if (e < 0 || (strip ? line.replace(/^\t+/, '') : line) === d) { i = e < 0 ? cmd.length : e; break; }
+          k = e + 1;
+        }
+      }
+      continue;
+    }
+    if (c === ';') { endPiece(i); continue; }
+    if (c === '(') { endPiece(i); sub.push(++subs); continue; }
+    if (c === ')') { endPiece(i); sub.pop(); continue; }
+    if (c === '`') { endPiece(i); if (tick) sub.pop(); else sub.push(++subs); tick = !tick; continue; }
     if (c === '|') { endPiece(i); if (n === '|' || n === '&') i++; continue; }
     if (c === '&') {
       if (n === '&') { endPiece(i); i++; continue; }
-      if (n === '>' || cmd[i - 1] === '>' || cmd[i - 1] === '<') { w += c; has = true; continue; }   // &>file, 2>&1
+      if (n === '>' || cmd[i - 1] === '>' || cmd[i - 1] === '<') { if (start < 0) start = i; w += c; has = true; continue; }   // &>file, 2>&1
       endPiece(i); continue;
     }
     if (c === ' ' || c === '\t') { endWord(); continue; }
     if (start < 0) start = i;
     if (c === "'" || c === '"') { q = c; has = true; continue; }
     if (c === '\\' && n) { w += n; i++; has = true; continue; }
+    if ((c === '>' || c === '<') && /^(?:\d*|&)$/.test(w)) redir = true;   // a redirection, not an argument
     w += c; has = true;
   }
   endPiece(cmd.length);
@@ -133,14 +190,18 @@ const real = (p) => { try { return fs.realpathSync(p); } catch { return path.res
 // the real path of a file that may not exist yet: the symbolic links of the part that exists are followed and the rest is
 // kept as written; null when a link on the way leads nowhere (writing through it would create its target)
 function realTarget(p) {
-  const tail = []; let cur = path.resolve(p);
-  for (;;) {
-    try { return path.join(fs.realpathSync(cur), ...tail); } catch { /* does not exist: try its parent */ }
-    try { if (fs.lstatSync(cur).isSymbolicLink()) return null; } catch { /* really not there */ }
-    const up = path.dirname(cur);
-    if (up === cur) return path.resolve(p);
-    tail.unshift(path.basename(cur)); cur = up;
+  // walked the way the OS walks it: each link is followed where it stands, so `link/..` is the parent of the link's
+  // target, not of the link (path.resolve would drop the `..` before any link is seen)
+  let cur = path.parse(p).root || path.sep;
+  for (const seg of p.slice(cur.length).split(path.sep === '\\' ? /[\\/]+/ : /\/+/)) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') { cur = path.dirname(cur); continue; }
+    const next = path.join(cur, seg); let link = false;
+    try { link = fs.lstatSync(next).isSymbolicLink(); } catch { cur = next; continue; }   // not there (yet): taken as written
+    if (!link) { cur = next; continue; }
+    try { cur = fs.realpathSync(next); } catch { return null; }
   }
+  return cur;
 }
 // .claude/ai-team.conf of the project: its keys, and whether the file is there with none readable (damaged, or no permission).
 // A project without the file (a copied profile) is not broken: it has nothing declared.
@@ -152,7 +213,9 @@ function loadConf(root) {
 
 // the protected branches of the repository that holds `dir` (a worktree counts as its repository)
 function protectedFor(dir, ctx) {
-  const common = ctx.git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  // a folder git cannot answer for (it is not there, or is no repository) is judged as the session's own folder
+  const ask = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
+  const common = ctx.git(dir, ask) || (dir !== ctx.cwd ? ctx.git(ctx.cwd, ask) : null);
   if (!common) return [];
   const repo = real(path.basename(common) === '.git' ? path.dirname(common) : common), c = ctx.conf, root = ctx.root;
   const own = (p) => c[`${p}_OWN_REPO`] === '1' && c[`${p}_DIR`] && real(path.resolve(root, c[`${p}_DIR`])) === repo;
@@ -160,7 +223,10 @@ function protectedFor(dir, ctx) {
   return [...new Set([...splitList(c.GIT_PROTECTED_BRANCHES),
     ...['BACKEND', 'FRONTEND'].filter((p) => c[`${p}_OWN_REPO`] !== '1').flatMap((p) => splitList(c[`${p}_PROTECTED_BRANCH`]))])];
 }
-const currentBranch = (dir, ctx) => ctx.git(dir, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+const currentBranch = (dir, ctx) => {
+  const ask = ['symbolic-ref', '--quiet', '--short', 'HEAD'];
+  return ctx.git(dir, ask) || (dir !== ctx.cwd && !ctx.git(dir, ['rev-parse', '--git-dir']) ? ctx.git(ctx.cwd, ask) : null);
+};
 
 // the branches a `git push <rest>` writes to: its refspecs' destinations, else the current branch; '*' for --all/--mirror
 function pushTargets(words, dir, ctx) {
@@ -214,20 +280,51 @@ function cloudReviewStep(sub, args, dir, ctx) {
   }
   if (sub === 'push') {
     if (forced(args)) return false;
+    // only the branch itself goes up: nothing deleted, no tags, no other branch pushed under its name
+    if (args.some((a) => ['--delete', '-d', '--tags', '--follow-tags', '--prune', '--all', '--mirror', '--branches'].includes(a))) return false;
+    if (args.filter((a) => !a.startsWith('-')).slice(1).some((r) => r.includes(':') && !/^(?:HEAD|(?:refs\/heads\/)?review\/[a-z0-9][a-z0-9._-]*):/.test(r))) return false;
     const to = pushTargets(args, dir, ctx);
     return to.length > 0 && to.every((b) => REVIEW_BRANCH.test(b));
   }
   return false;
 }
 
-function checkCommand(role, cmd, ctx) {
-  let dir = ctx.cwd;
-  for (const { text, words } of lex(cmd)) {
+// `-n` of `git commit`, alone or in a cluster (`-nm msg`, `-anm msg`); a letter after m, F, C or c in a cluster is
+// that option's value, and so is the word after one that ends the cluster
+function commitNoVerify(args) {
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    if (a === '--') break;
+    if (['--message', '--file', '--author', '--date', '--reuse-message', '--reedit-message', '--fixup', '--squash', '--template', '--cleanup'].includes(a)) { k++; continue; }
+    const m = /^-([A-Za-z]+)$/.exec(a);
+    if (!m) continue;
+    if (m[1].split(/[mFCct]/)[0].includes('n')) return true;
+    if (/[mFCct]$/.test(m[1])) k++;
+  }
+  return false;
+}
+
+function checkCommand(role, cmd, ctx, depth = 0) {
+  // the folder each subshell is in: a piece starts where its parent subshell stood when it opened
+  const dirs = { '': ctx.cwd }, stacks = {};
+  for (const { text, words, sub: at } of lex(cmd)) {
+    if (dirs[at] === undefined) { let p = at; do { p = p.includes('.') ? p.slice(0, p.lastIndexOf('.')) : ''; } while (dirs[p] === undefined); dirs[at] = dirs[p]; }
+    const dir = dirs[at];
     let k0 = 0; while (SHELL_PREFIX.has(words[k0])) k0++;   // `then cd x`, `{ cd x`
     if (words[k0] === 'cd' || words[k0] === 'pushd') {
       const to = words.slice(k0 + 1).find((w) => !w.startsWith('-'));
-      if (to) dir = path.resolve(dir, to.replace(/^~(?=\/|$)/, ctx.home));
+      if (words[k0] === 'pushd') (stacks[at] ||= []).push(dir);
+      // a target the guard cannot know (`cd $(…)`, `cd "$DIR"`) leaves the folder as it was
+      if (to && !/[$`]/.test(to)) dirs[at] = path.resolve(dir, to.replace(/^~(?=\/|$)/, ctx.home));
       continue;
+    }
+    if (words[k0] === 'popd') { if (stacks[at] && stacks[at].length) dirs[at] = stacks[at].pop(); continue; }
+    // a command given to a shell as text is a command: `bash -c "…"`, `eval "…"`
+    const sh = (words[k0] || '').split('/').pop();
+    if (depth < 3 && (sh === 'eval' || (['bash', 'sh', 'zsh', 'dash', 'ksh'].includes(sh) && words.includes('-c')))) {
+      const inner = sh === 'eval' ? words.slice(k0 + 1).join(' ') : words[words.indexOf('-c') + 1] || '';
+      const why = checkCommand(role, inner, { ...ctx, cwd: dir }, depth + 1);
+      if (why) return why;
     }
     if (role.rules.includes('state') && /(?:^|\s)(?:sed|perl)\b[^\n]*?\s(?:-[a-zA-Z]*i|--in-place)/.test(text) && /\b(?:state|fronts)\b/i.test(text) && /tasks\.md\b/.test(text)) return STATE_WHY;
     if (role.rules.includes('env')) for (const [re, why] of ENV_RULES) if (re.test(text)) return why;
@@ -243,7 +340,7 @@ function checkCommand(role, cmd, ctx) {
       return `\`git ${sub}\` changes a repository or working tree; this role only reads (git show, log, diff, status, cat-file)`;
     if (role.rules.includes('commit')) {
       if (sub === 'add' && (args.some((a) => ['-A', '--all', '-u', '--update', '.', './', ':/', '*'].includes(a)) || shortFlag(args, 'A') || shortFlag(args, 'u'))) return '`git add` only by path (`git add <file>`), never -A, --all, -u or .';
-      if (args.includes('--no-verify') || (sub === 'commit' && args.some((a, k) => a === '-n' && !['-m', '--message', '-F', '--file'].includes(args[k - 1])))) return '`--no-verify` skips the hooks; run the gate and let them run';
+      if (args.includes('--no-verify') || (sub === 'commit' && commitNoVerify(args))) return '`--no-verify` skips the hooks; run the gate and let them run';
     }
     if (role.rules.includes('discard')) {
       if (sub === 'stash' || sub === 'restore' || sub === 'clean') return `\`git ${sub}\` discards work; prohibited for this role`;
@@ -261,7 +358,8 @@ function checkCommand(role, cmd, ctx) {
 
 // a file tool of a role with its own files → reason, or null when the path is one of them (the table at the top)
 function checkFile(role, tool, input, { root, cwd, cloud }) {
-  const raw = str(input && (input.file_path || input.notebook_path)).replace(/\\/g, '/');
+  // a backslash separates folders only where the system says so; elsewhere it is a character of the name
+  const given = str(input && (input.file_path || input.notebook_path)), raw = path.sep === '\\' ? given.replace(/\\/g, '/') : given;
   if (!raw) return null;
   const mine = `openspec/changes/<id>/${role.files.join('|')}${role.evidence ? ` and ${EVIDENCE_HOME}/<id>/` : ''}`;
   const deny = (more = '') => `${tool} outside ${mine}: this role writes only ${role.files.length > 1 || role.evidence ? 'those files' : 'its report'}${more}`;
@@ -271,7 +369,7 @@ function checkFile(role, tool, input, { root, cwd, cloud }) {
     if (role.evidence && new RegExp(`(?:^|/)${EVIDENCE_HOME.replace(/\./g, '\\.')}/[^/]+/[^/]`).test(f) && !f.split('/').includes('..')) return null;
     return cloud && f === 'review-report.md' ? null : deny();
   }
-  const base = real(root), abs = realTarget(path.resolve(cwd || root, raw));
+  const base = real(root), abs = realTarget(path.isAbsolute(raw) ? raw : `${real(cwd || root)}${path.sep}${raw}`);
   if (!abs) return deny(' (the path goes through a symbolic link that leads nowhere)');
   const rel = path.relative(base, abs).split(path.sep).join('/');
   if (!rel || rel === '..' || rel.startsWith('../') || path.isAbsolute(rel)) return deny(' of this project (the path resolves outside it)');
