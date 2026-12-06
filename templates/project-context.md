@@ -56,7 +56,7 @@
 {{#if GIT_NO_PUSH}}
 - Push: **never** by the agents (`GIT_NO_PUSH=1`). Changes are integrated on the local working branch; the developer pushes.
 {{/if}}
-- Never `--force` on a shared branch; `--force-with-lease` only on a change's own branch, after a rebase.
+- Never a forced push (`--force`, `--force-with-lease`, `+<refspec>`), on any branch. A change's branch is not rebased or amended once its commits are recorded: one that fell behind gets a merge of the working branch.
 
 {{#if HAS_BACKEND}}
 ## Backend (`{{BACKEND_DIR}}/`)

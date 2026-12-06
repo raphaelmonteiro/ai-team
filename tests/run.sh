@@ -221,9 +221,26 @@ t "--reconfigure goes back to detected" '! has "lint:integration" $P/.claude/ai-
 P="$F/fastapi-single"; inst "$P"
 t "fastapi: no integrator"             '[[ ! -f $P/.claude/agents/integrator.md && -f $P/.claude/agents/builder.md ]]'
 t "fastapi: skill without frontend front" '! has "Frontend" $P/.claude/skills/gate-and-commit/SKILL.md'
-t "fastapi: validator through the API" 'has "through the API" $P/.claude/agents/validator.md && ! has "integrator" $P/.claude/agents/orchestrator.md'
+t "fastapi: validator by boundary, no screen" 'has "an API: real HTTP" $P/.claude/agents/validator.md && ! has "through the screen" $P/.claude/agents/validator.md && ! has "integrator" $P/.claude/agents/orchestrator.md'
 t "fastapi: no contract draft without a frontend" '! has "API contract (draft)" $P/.claude/agents/spec-writer.md && has "Without a draft, write the" $P/.claude/agents/builder.md'
 t "fastapi: no-standards warning"      'grep -q "no standards doc: create docs/standards.md" "$S/out"'
+
+# the flow's guarantees are the same text in every layout: validation by what the change alters, one policy for
+# the gate, the forced push and the state, and no instruction the guard refuses
+for fx in monorepo-nested-git fastapi-single laravel-inertia; do
+  P="$F/$fx"; [[ -d $P/.claude/agents ]] || inst "$P"; A="$P/.claude/agents"; K="$P/.claude/skills"
+  t "$fx: a change with no screen is still validated" '! grep -rqi "backend-only change.*has no validation\|do not call the validator" "$A" && has "decided by what the change alters, not by the project" "$A/orchestrator.md" && has "having a frontend" "$A/spec-writer.md" && has "frontend does not waive it" "$A/validator.md"'
+  t "$fx: a waiver is written down and never reported as passed" 'has "Validation waived by <who> on" "$A/orchestrator.md" && has "report it as validated or as passed" "$A/orchestrator.md" && has "waived by spec-writer on <date>: <reason>" "$A/spec-writer.md"'
+  t "$fx: the validator names the head it validated" 'has "Validated at: backend <sha>" "$A/validator.md" && has ".ai-team/local/evidence/<id>/" "$A/validator.md"'
+  t "$fx: no text allows a forced push or a rebase" '! grep -rq "force-with-lease. only\|after a rebase" "$A" "$K" "$P/.claude/project-context.md" && has "Never a forced push" "$K/gate-and-commit/SKILL.md" && has "Never a forced push" "$P/.claude/project-context.md"'
+  t "$fx: the reviewer reads the manifest and writes only its report" 'has "wt.sh manifest <id>" "$A/reviewer.md" && has "unrecorded commit" "$A/reviewer.md" && has "you do not run the gate and you do not write" "$A/reviewer.md" && ! has "only exception to the rule of not changing" "$A/reviewer.md" && ! has "are not reviewed or cited" "$A/reviewer.md"'
+  t "$fx: applied items get a verification round" 'has "the reviewer for one verification round" "$K/gate-and-commit/SKILL.md" && ! grep -rq "there is no new round\|no new round)" "$A" "$K" && has "verification round of the applied commits" "$A/orchestrator.md"'
+  t "$fx: a dev closes its own front" 'has "close <your agent name>" "$K/gate-and-commit/SKILL.md" && ! grep -rq "review reviewer. when" "$A" "$K" && has "close <dev>" "$A/orchestrator.md"'
+  t "$fx: the integration is the checked one" 'has "verify <id> <front>\` runs it alone and changes nothing" "$K/worktree/SKILL.md" && has "--approved <sha>" "$K/worktree/SKILL.md" && has "Never ask a dev to merge by hand" "$A/orchestrator.md"'
+  t "$fx: the spec-writer is not told to send a subagent" '! has "exploration subagent" "$A/spec-writer.md"'
+  t "$fx: the cloud review is a separate, gated flow" 'has "AI_TEAM_REVIEW_CLOUD=1" "$A/reviewer.md" && has "Cloud review: <change-id>" "$A/reviewer.md"'
+  t "$fx: nothing left unrendered" '! grep -rq "{{" "$A" "$K/gate-and-commit" "$K/worktree/SKILL.md"'
+done
 
 P="$F/laravel-inertia"; inst "$P"
 t "laravel: context marks same package" 'has "backend and frontend in the same package" $P/.claude/project-context.md'
@@ -244,6 +261,8 @@ echo "▸ worktree"
 # the integrate merge needs a git identity; the CI Linux runner has none
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 gc() { git -C "$1" -c user.name=t -c user.email=t@t "${@:2}"; }
+sha() { git -C "$1" rev-parse "${2:-HEAD}"; }
+gi() { git -C "$1" init -q -b "${2:-main}" && git -C "$1" add -A && gc "$1" commit -qm init; }
 P="$(cd "$F/monorepo-nested-git" && pwd -P)"; rm -rf "$P/.claude"; inst "$P"; W="$P/.claude/skills/worktree/wt.sh"
 t "worktree skill and wt.sh installed" '[[ -x $W ]] && has "wt.sh open <id> <front>" $P/.claude/skills/worktree/SKILL.md && ! grep -q "{{" $P/.claude/skills/worktree/SKILL.md'
 t "devs load both skills"              'grep -l "^skills: gate-and-commit, worktree" $P/.claude/agents/*.md | wc -l | grep -q 3'
@@ -255,7 +274,8 @@ t "where lists the worktrees"          'wl="$("$W" where login)" && grep -qxF "$
 echo x > "$B/new.txt"; gc "$B" add new.txt; gc "$B" commit -qm feat
 "$W" close login 2>"$S/err"
 t "close keeps what is not integrated" '[[ -d $B ]] && grep -q "is not integrated yet" "$S/err"'
-t "integrate does merge --no-ff"       '"$W" integrate login backend >/dev/null 2>&1 && [[ -f $P/backend/new.txt && $(git -C "$P/backend" rev-list --parents -1 HEAD | wc -w) -eq 3 ]]'
+t "ad-hoc: integrate without --approved is refused" '! "$W" integrate login backend 2>"$S/err" && has "integrated with --approved <sha>" "$S/err" && [[ ! -f $P/backend/new.txt ]]'
+t "integrate does merge --no-ff"       '"$W" integrate login backend --approved "$(sha "$B")" >/dev/null 2>&1 && [[ -f $P/backend/new.txt && $(git -C "$P/backend" rev-list --parents -1 HEAD | wc -w) -eq 3 ]]'
 gc "$P/backend" checkout -q main
 t "integrate refuses off the work branch" '! "$W" integrate login backend 2>"$S/err" && grep -q "not on .v2." "$S/err"'
 gc "$P/backend" checkout -q v2
@@ -267,7 +287,7 @@ t "close: the integrated front goes, the one with no commits stays" '[[ ! -d $B 
 t "close <front>: a front with no commits goes when named" '[[ ! -d $P/.claude/worktrees ]] && ! wtb frontend login'
 B="$("$W" open both backend 2>/dev/null)"; FR="$("$W" open both frontend 2>/dev/null)"
 for d in "$B" "$FR"; do echo x > "$d/both.txt"; gc "$d" add both.txt; gc "$d" commit -qm feat; done
-"$W" integrate both backend >/dev/null 2>&1; "$W" integrate both frontend >/dev/null 2>&1
+"$W" integrate both backend --approved "$(sha "$B")" >/dev/null 2>&1; "$W" integrate both frontend --approved "$(sha "$FR")" >/dev/null 2>&1
 "$W" close both backend 2>/dev/null
 t "close <front>: only that front, even with the other integrated" '[[ ! -d $B && -d $FR ]] && wtb frontend both'
 echo y > "$FR/wip.txt"
@@ -279,6 +299,115 @@ B="$("$W" open late backend 2>/dev/null)"; echo x > "$B/late.txt"; gc "$B" add l
 t "close <front>: not integrated stays even when named" '[[ -d $B ]] && has "is not integrated yet" "$S/err"'
 gc "$P/backend" worktree remove "$B"; gc "$P/backend" branch -qD change/late
 t "close: an unknown front is refused"        '! "$W" close late ops 2>/dev/null'
+# --- what integrate checks: every commit recorded and reviewed, last round approved, gate and validation at the head
+CH="$P/openspec/changes"; BK="$P/backend"
+mk() { # id n [front] → the front's worktree of change <id>, with n commits (sets D)
+  local i; D="$("$W" open "$1" "${3:-backend}" 2>/dev/null)"
+  for i in $(seq 1 "$2"); do echo "$1 $i" > "$D/$1-$i.txt"; gc "$D" add "$1-$i.txt"; gc "$D" commit -qm "feat: $1 $i"; done
+}
+# id, recorded shas, reviewed shas, result, gate (sha and pairs), section 3 body
+art() {
+  mkdir -p "$CH/$1"
+  printf '# Tasks\n\n## 1. Backend (builder)\n- [x] 1.1 x\n<!-- commits: %s -->\n<!-- gate: %s -->\n\n## 3. Validation (validator)\n%s\n' \
+    "$2" "$5" "${6:-Validation waived by the developer on 2026-01-01: docs only}" > "$CH/$1/tasks.md"
+  printf '# Review — %s\n\n## Round 1 — 2026-01-01\nCommits reviewed: backend %s\nChecks: gate recorded\nResult: %s\n' "$1" "$3" "$4" > "$CH/$1/review-report.md"
+}
+refused() { # id reason [front] → integrate fails with that reason and the work branch does not move
+  local h; h="$(sha "$BK" v2)"
+  ! "$W" integrate "$1" "${3:-backend}" > "$S/out" 2>"$S/err" && has "$2" "$S/err" && [[ "$(sha "$BK" v2)" == "$h" && -z "$(git -C "$BK" status --porcelain -uno)" ]]
+}
+mk cov 2; A="$(sha "$D" HEAD~1)"; Bc="$(sha "$D")"; a7="${A:0:7}"; b7="${Bc:0:7}"
+refs="$(git -C "$BK" for-each-ref; git -C "$BK" status --porcelain)"
+"$W" manifest cov > "$S/man" 2>&1
+t "manifest: base, head and every commit, in order" 'has "base $(sha "$BK" v2)" "$S/man" && has "head $Bc" "$S/man" && [[ "$(grep "^commit " "$S/man" | cut -d" " -f2 | tr "\n" " ")" == "$A $Bc " ]] && has "work v2" "$S/man"'
+t "manifest: changes nothing"                        '[[ "$(git -C "$BK" for-each-ref; git -C "$BK" status --porcelain)" == "$refs" ]]'
+t "integrate: no review report, refused"             'mkdir -p "$CH/cov" && printf "## 1. Backend\n<!-- commits: %s %s -->\n<!-- gate: %s test=0 -->\n" "$A" "$Bc" "$Bc" > "$CH/cov/tasks.md" && refused cov "review-report.md does not exist"'
+art cov "$A $Bc" "$a7" APPROVED "$Bc lint=0 test=0"
+t "integrate: a commit the review left out, refused" 'refused cov "feat: cov 2 is not in any \"Commits reviewed:\" line" && ! has "feat: cov 1" "$S/err"'
+art cov "$A" "$a7 $b7" APPROVED "$Bc lint=0 test=0"
+t "integrate: a commit not recorded in tasks.md, refused" 'refused cov "feat: cov 2 is not recorded in tasks.md"'
+art cov "$A $Bc" "$a7 $b7" "CHANGES REQUESTED" "$Bc lint=0 test=0"
+t "integrate: last round asks for changes, refused"  'refused cov "last review round is not APPROVED"'
+art cov "$A $Bc" "$a7 $b7" APPROVED "$A lint=0 test=0"
+t "integrate: gate recorded at another commit, refused" 'refused cov "no gate line of tasks.md cites the head"'
+art cov "$A $Bc" "$a7 $b7" APPROVED "$b7 lint=0 test=1"
+t "integrate: red gate at the head, refused"         'refused cov "is red (test=1)"'
+art cov "$A $Bc" "$a7 $b7" APPROVED "$b7 lint=0 test=skipped"
+t "integrate: a gate result that is not 0 is not green" 'refused cov "is red (test=skipped)"'
+art cov "$A $Bc" "$a7 $b7" APPROVED "$b7"
+t "integrate: a gate line with no result, refused"   'refused cov "has no result"'
+# the markers are read strictly: a word that is not name=code, a verdict or a sha quoted inside a finding, a
+# numbered task and a section 3 with neither tasks nor a waiver are all refusals
+art cov "$A $Bc" "$a7 $b7" APPROVED "$Bc lint=0 test=1,build=0"
+t "integrate: a red result glued to a green one, refused" 'refused cov "is red (test=1,build=0)"'
+art cov "$A $Bc" "$a7 $b7" APPROVED "$Bc lint=0 test: 1"
+t "integrate: a gate word that is not name=code, refused" 'refused cov "not a name=code pair (test:)"'
+art cov "$A $Bc" "$a7 $b7" "CHANGES REQUESTED" "$Bc lint=0 test=0"; printf '\n### Findings\n- R1 the report said\n  Result: APPROVED when it should not\n' >> "$CH/cov/review-report.md"
+t "integrate: a verdict quoted inside a finding is not the verdict" 'refused cov "last review round is not APPROVED"'
+art cov "$A" "$a7" APPROVED "$Bc lint=0 test=0"; printf '\n### Findings\n- R1 note\n  Commits reviewed: backend %s\n' "$b7" >> "$CH/cov/review-report.md"
+t "integrate: a sha quoted inside a finding was not reviewed" 'refused cov "feat: cov 2 is not in any"'
+art cov "$A $Bc" "$a7 $b7" APPROVED "$Bc lint=0 test=0" "1. [ ] 3.1 Validate the scenarios through the API"
+t "integrate: a numbered validation task still asks for the validation" 'refused cov "validation-report.md does not exist"'
+printf '# Validation — cov   Result: REJECTED\nValidated at: backend %s\n\n## Bugs\n- B1 expected Result: APPROVED on screen\n' "$Bc" > "$CH/cov/validation-report.md"
+t "integrate: the verdict is the report's, not a word in a bug" 'refused cov "the validation is not APPROVED (Result: REJECTED)"'
+rm -f "$CH/cov/validation-report.md"
+art cov "$A $Bc" "$a7 $b7" APPROVED "$Bc lint=0 test=0" "(to be decided)"
+t "integrate: section 3 with neither tasks nor a waiver, refused" 'refused cov "neither validation tasks nor the waiver line"'
+sed -i.bak "s/^BACKEND_BRANCH=.*/BACKEND_BRANCH='nope'/" "$P/.claude/ai-team.conf"
+t "verify: a working branch that is not there is a refusal, not a pass" '! "$W" verify cov backend >/dev/null 2>"$S/err" && has "cannot list the commits" "$S/err"'
+mv "$P/.claude/ai-team.conf.bak" "$P/.claude/ai-team.conf"
+art cov "$A $Bc" "$a7 $b7" APPROVED "$b7 lint=0 test=0" "- [x] 3.1 validate the login"
+t "integrate: validation tasks and no report, refused" 'refused cov "validation-report.md does not exist"'
+printf '# Validation — cov   Result: APPROVED\nValidated at: backend %s\n' "$a7" > "$CH/cov/validation-report.md"
+t "integrate: validated at an earlier head, refused" 'refused cov "was not written for the head"'
+printf '# Validation — cov   Result: REJECTED\nValidated at: backend %s\n' "$b7" > "$CH/cov/validation-report.md"
+t "integrate: validation rejected, refused"          'refused cov "validation is not APPROVED"'
+printf '# Validation — cov   Result: APPROVED\nValidated at: backend %s\n' "$b7" > "$CH/cov/validation-report.md"
+echo wip >> "$D/cov-1.txt"
+t "integrate: uncommitted change in the worktree, refused" 'refused cov "has uncommitted changes"'
+gc "$D" checkout -q -- cov-1.txt
+t "verify: says ok and changes nothing"              '"$W" verify cov backend > "$S/out" 2>&1 && has "ok change/cov may be integrated into v2" "$S/out" && has "commit $Bc feat: cov 2" "$S/out" && [[ "$(git -C "$BK" for-each-ref; git -C "$BK" status --porcelain)" == "$refs" ]]'
+H0="$(sha "$BK" v2)"; M="$("$W" integrate cov backend 2>/dev/null)"
+t "integrate: reviewed, recorded, gated and validated, merges" '[[ -n $M && "$(git -C "$BK" rev-parse --short HEAD)" == "$M" && "$(sha "$BK" HEAD^1)" == "$H0" && "$(sha "$BK" HEAD^2)" == "$Bc" ]]'
+H1="$(sha "$BK" v2)"
+t "integrate: a second call is a no-op with the merge sha" '[[ "$("$W" integrate cov backend 2>"$S/err")" == "$M" ]] && has "already integrated" "$S/err" && [[ "$(sha "$BK" v2)" == "$H1" ]]'
+"$W" close cov backend 2>/dev/null
+# a commit after the approval, and a rewritten branch
+mk post 1; A="$(sha "$D")"; art post "$A" "$A" APPROVED "$A test=0"
+t "verify: approved change passes"                   '"$W" verify post backend >/dev/null 2>&1'
+echo more > "$D/post-2.txt"; gc "$D" add post-2.txt; gc "$D" commit -qm "fix: post later"; C="$(sha "$D")"
+t "integrate: a commit after the approval, refused"  'refused post "fix: post later is not in any \"Commits reviewed:\" line" && has "fix: post later is not recorded" "$S/err" && has "no gate line" "$S/err"'
+t "verify: refuses with exit 1 and the reasons"      '! "$W" verify post backend > "$S/out" 2>"$S/err" && has "cannot be integrated" "$S/err" && has "commit $C fix: post later" "$S/out"'
+# the applied item gets a verification round, a record and a gate at the new head
+printf '<!-- applied: R3 %s -->\n<!-- gate: %s test=0 -->\n' "${C:0:8}" "$C" >> "$CH/post/tasks.md"
+t "integrate: an applied item still waits for its round" 'refused post "fix: post later is not in any \"Commits reviewed:\" line" && ! has "not recorded" "$S/err" && ! has "no gate line" "$S/err"'
+printf '\n## Round 2 (verification of R3) — 2026-01-02\nCommits reviewed: backend %s\nResult: APPROVED\n' "${C:0:9}" >> "$CH/post/review-report.md"
+t "integrate: after the verification round, merges"  '"$W" integrate post backend >/dev/null 2>&1 && [[ "$(sha "$BK" HEAD^2)" == "$C" ]]'
+"$W" close post backend 2>/dev/null
+mk reb 2; A="$(sha "$D" HEAD~1)"; Bc="$(sha "$D")"; art reb "$A $Bc" "$A $Bc" APPROVED "$Bc test=0"
+echo base > "$BK/moved.txt"; gc "$BK" add moved.txt; gc "$BK" commit -qm "chore: base moved"
+gc "$D" rebase -q v2
+t "integrate: a rebase after the approval, refused"  '[[ "$(sha "$D")" != "$Bc" ]] && refused reb "feat: reb 1 is not in any" && has "feat: reb 2 is not in any" "$S/err"'
+gc "$BK" worktree remove --force "$D"; gc "$BK" branch -qD change/reb
+# an ad-hoc task: the approved head comes in the call
+mk fixx 1; A="$(sha "$D")"; echo two > "$D/fixx-2.txt"; gc "$D" add fixx-2.txt; gc "$D" commit -qm "fix: after the review"
+H0="$(sha "$BK" v2)"
+t "ad-hoc: the head moved after the review, refused" '! "$W" integrate fixx backend --approved "$A" 2>"$S/err" && has "not the approved $A" "$S/err" && [[ "$(sha "$BK" v2)" == "$H0" ]]'
+t "ad-hoc: --approved takes a sha"                   '! "$W" integrate fixx backend --approved HEAD 2>"$S/err" && has "takes a commit sha" "$S/err"'
+t "ad-hoc: the approved head integrates"             '"$W" integrate fixx backend --approved "$(git -C "$D" rev-parse --short HEAD)" >/dev/null 2>&1 && [[ -f $BK/fixx-2.txt ]]'
+"$W" close fixx backend 2>/dev/null
+# two repositories: each one checked against its own commits
+mk duo 1; Bc="$(sha "$D")"; DB="$D"; mk duo 1 frontend; Fc="$(sha "$D")"; DF="$D"
+art duo "$Bc $Fc" "$Bc" APPROVED "$Bc test=0"
+printf '<!-- gate: %s lint=0 -->\n' "$Fc" >> "$CH/duo/tasks.md"
+HF="$(sha "$P/frontend" integration)"
+t "two repos: the frontend commit was not reviewed, only it is refused" '! "$W" integrate duo frontend 2>"$S/err" && has "is not in any" "$S/err" && [[ "$(sha "$P/frontend" integration)" == "$HF" ]] && "$W" verify duo backend >/dev/null 2>&1'
+printf '# Review — duo\n\n## Round 1 — 2026-01-01\nCommits reviewed: backend %s; frontend %s\nResult: APPROVED\n' "${Bc:0:7}" "${Fc:0:7}" > "$CH/duo/review-report.md"
+"$W" manifest duo > "$S/man" 2>&1
+t "two repos: the manifest has one block per repository" '[[ $(grep -c "^repo " "$S/man") -eq 2 ]] && has "commit $Bc" "$S/man" && has "commit $Fc" "$S/man"'
+t "two repos: each front integrates its own"         '"$W" integrate duo backend >/dev/null 2>&1 && "$W" integrate duo frontend >/dev/null 2>&1 && [[ "$(sha "$BK" HEAD^2)" == "$Bc" && "$(sha "$P/frontend" HEAD^2)" == "$Fc" ]]'
+"$W" close duo 2>/dev/null
+rm -rf "$CH/cov" "$CH/post" "$CH/reb" "$CH/duo"
 # an installed wt.sh follows the source while nobody edited it
 git -C "$REPO" show 3188089:templates/skills/worktree/wt.sh > "$W" 2>/dev/null
 bash "$REPO/install.sh" --check "$P" > "$S/out" 2>&1
@@ -287,6 +416,9 @@ inst --render "$P"
 t "wt.sh: an untouched older copy is updated" 'cmp -s "$REPO/templates/skills/worktree/wt.sh" "$W" && [[ -x $W ]]'
 echo '# mine' >> "$W"; inst --render "$P"
 t "wt.sh: an edited copy is kept"             'has "# mine" "$W" && has "skills/worktree/wt.sh (use --force" "$S/out"'
+# the regex of BSD (grep, sed and bash on macOS) refuses an empty alternative: "(a|)b" is written "(a)?b"
+EMPTY_ALT='(^|[^\\])\(\|[^|]|[^|\\]\|\)'
+t "scripts: no extended regex with an empty alternative" '! grep -nE "$EMPTY_ALT" "$REPO/install.sh" "$REPO"/lib/*.sh "$REPO"/scripts/*.sh "$REPO"/dashboard/*.sh "$REPO/templates/skills/worktree/wt.sh"'
 t "wt.sh: the current version is in the published list" '[[ " $(sed -nE "s/^WT_SUMS=\"(.*)\"$/\1/p" "$REPO/install.sh") " == *" $(cksum < "$REPO/templates/skills/worktree/wt.sh" | cut -d" " -f1) "* ]]'
 P="$(cd "$F/laravel-inertia" && pwd -P)"; rm -rf "$P/.claude"; inst "$P"; W="$P/.claude/skills/worktree/wt.sh"
 B="$("$W" open account backend 2>/dev/null)"
@@ -294,9 +426,27 @@ t "single root: fronts share the worktree" '[[ $B == $P/.claude/worktrees/accoun
 t "worktrees out of the root git"      'grep -qxF ".claude/worktrees/" "$P/.git/info/exclude" && ! git -C "$P" status --porcelain | grep -q worktrees'
 echo wt > "$B/c.txt"; gc "$B" add c.txt; gc "$B" commit -qm wt
 echo main > "$P/c.txt"; gc "$P" add c.txt; gc "$P" commit -qm main; H="$(git -C "$P" rev-parse HEAD)"
-t "conflict: aborts and says conflict" '! "$W" integrate account backend 2>"$S/err" && grep -q "^wt: conflict" "$S/err" && [[ $(git -C "$P" rev-parse HEAD) == "$H" && -z $(git -C "$P" status --porcelain -uno) ]]'
-"$W" close account 2>/dev/null
+t "conflict: aborts and says conflict" '! "$W" integrate account backend --approved "$(sha "$B")" 2>"$S/err" && grep -q "^wt: conflict" "$S/err" && [[ $(git -C "$P" rev-parse HEAD) == "$H" && -z $(git -C "$P" status --porcelain -uno) ]]'
+gc "$P" worktree remove --force "$B"; gc "$P" branch -qD change/account
+B="$("$W" open shared backend 2>/dev/null)"; echo s > "$B/shared.txt"; gc "$B" add shared.txt; gc "$B" commit -qm shared
+M="$("$W" integrate shared backend --approved "$(sha "$B")" 2>/dev/null)"; H="$(sha "$P")"
+t "single root: the second front finds the branch integrated" '[[ "$("$W" integrate shared frontend 2>"$S/err")" == "$M" ]] && has "already integrated" "$S/err" && [[ "$(sha "$P")" == "$H" ]]'
+"$W" close shared 2>/dev/null
 t "invalid id refused"                 '! "$W" open "../x" backend 2>/dev/null'
+# no backend and no frontend (a tools repository): section 0 still has a worktree and a checked integration
+P="$S/tools"; mkdir -p "$P"; printf '#!/usr/bin/env bash\necho hi\n' > "$P/run.sh"; gi "$P" main; P="$(cd "$P" && pwd -P)"; inst "$P"; W="$P/.claude/skills/worktree/wt.sh"
+B="$("$W" open infra backend 2>/dev/null)"
+t "no backend: section 0 opens a worktree of the root repository" '[[ $B == $P/.claude/worktrees/infra && $(git -C "$B" branch --show-current) == change/infra ]]'
+t "no backend: there is still no frontend front" '! "$W" open infra frontend 2>"$S/err" && has "the project has no frontend" "$S/err"'
+echo x > "$B/tool.txt"; gc "$B" add tool.txt; gc "$B" commit -qm "chore: tool"
+t "no backend: the integration is checked like any other" '! "$W" integrate infra backend 2>/dev/null && "$W" integrate infra backend --approved "$(sha "$B")" >/dev/null 2>&1 && [[ -f $P/tool.txt ]]'
+"$W" close infra backend 2>/dev/null
+# a long history: the repeated call still answers with the merge commit (it used to die on a closed pipe)
+{ for i in $(seq 1 5000); do printf 'commit refs/heads/main\ncommitter t <t@t> %s +0000\ndata 2\nc\n' "$((1700000000 + i))"; [[ $i -eq 1 ]] && printf 'from refs/heads/main^0\n'; printf '\n'; done; } | git -C "$P" fast-import --quiet
+B="$("$W" open long backend 2>/dev/null)"; echo l > "$B/long.txt"; gc "$B" add long.txt; gc "$B" commit -qm "chore: long"
+M="$("$W" integrate long backend --approved "$(sha "$B")" 2>/dev/null)"
+t "integrate: a repeated call on a long history answers the merge commit" 'out="$("$W" integrate long backend 2>/dev/null)"; rc=$?; [[ $rc -eq 0 && -n "$M" && "$out" == "$M" && $(git -C "$P" rev-list --count HEAD) -gt 5000 ]]'
+"$W" close long backend 2>/dev/null
 
 echo "▸ openspec"
 # fake CLI: logs the call and creates what openspec init would
@@ -364,7 +514,7 @@ L="$P/.ai-team/openspec/schemas/lite"
 t "lite schema: forked without design"  'grep -qxF "schema fork spec-driven lite" "$OPENSPEC_FAKE_LOG" && has "  - id: tasks" $L/schema.yaml && ! has "id: design" $L/schema.yaml && ! grep -qx "      - design" $L/schema.yaml && has "      - specs" $L/schema.yaml && has "apply:" $L/schema.yaml && [[ ! -f $L/templates/design.md ]]'
 t "config.yaml replaces the stock one"  'has "schema: lite" $P/.ai-team/openspec/config.yaml && has "## 0. Infra" $P/.ai-team/openspec/config.yaml && ! has "{{" $P/.ai-team/openspec/config.yaml && grep -q "^# ai-team:generated cksum=" $P/.ai-team/openspec/config.yaml'
 t "config.yaml: decisions keep question and options" 'has "2 to 4 real options" $P/.ai-team/openspec/config.yaml && has "never the answer alone" $P/.ai-team/openspec/config.yaml && has "replaces D-<n>" $P/.ai-team/openspec/config.yaml'
-t "config.yaml: section 3 through the API" 'has "through the API" $P/.ai-team/openspec/config.yaml && has "Write every artifact in en." $P/.ai-team/openspec/config.yaml'
+t "config.yaml: section 3 by what the change alters" 'has "Section 3 is decided by what the change alters" $P/.ai-team/openspec/config.yaml && has "Write every artifact in en." $P/.ai-team/openspec/config.yaml'
 t "config.yaml: no contract draft without a frontend" '! has "contract draft" $P/.ai-team/openspec/config.yaml && has "the builder writes the API contract there during the build." $P/.ai-team/openspec/config.yaml'
 t "agents: model and effort in each file" '( for a in orchestrator:opus:medium reviewer:opus:high spec-writer:sonnet:xhigh builder:sonnet:high validator:sonnet:medium provisioner:sonnet:medium; do f=$P/.claude/agents/${a%%:*}.md; r=${a#*:}; [[ -f $f ]] || continue; head -8 $f | grep -qx "model: ${r%%:*}" && head -8 $f | grep -qx "effort: ${r#*:}" || exit 1; done ) && ! has "effort: \"" $P/.claude/agents/orchestrator.md'
 t "spec-writer: Sonnet, sizes and rules" 'has "model: sonnet" $P/.claude/agents/spec-writer.md && has "Size: small" $P/.claude/agents/spec-writer.md && has "openspec/config.yaml" $P/.claude/agents/spec-writer.md && has "model: \"opus\"" $P/.claude/agents/orchestrator.md'

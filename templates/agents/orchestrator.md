@@ -52,8 +52,8 @@ Summary:
 {{#if HAS_FRONTEND}}
 | integrator | screens and API integration (services, mappers, hooks) | section "2. Frontend" |
 {{/if}}
-| reviewer | review of the recorded commits against the specs, `design.md` and the standards; does not fix code | `review-report.md` |
-| validator | checks the change against the spec scenarios | section "3. Validation"; `validation-report.md` |
+| reviewer | review of every commit of the change against the specs, `design.md` and the standards; does not fix code | `review-report.md` |
+| validator | checks the change against the spec scenarios, from outside, through the boundary it alters | section "3. Validation"; `validation-report.md` |
 
 ## Change or ad-hoc task
 Not every request needs a change. Before calling the spec-writer,
@@ -77,13 +77,16 @@ Ad-hoc task:
 3. The dev follows the branch, commit and gate of their front, without `tasks.md`, and
    returns the shas and the gate line in the reply.
 4. There was a commit → reviewer with `Ad-hoc task: <slug>`, goal,
-   shas and gate line; it returns the findings in the reply. Blocking
+   shas and gate line; it returns the findings in the reply and, when
+   approved, the line `Approved head: <front> <sha>`. Blocking
    goes back to the dev and, after the fix, there is a new review.
 5. Validation only if the user asks or if the task changes what is seen or called
    from outside.
-6. Ask the dev for the integration (skill `worktree`, with the slug as id) as
+6. Ask the dev for the integration (skill `worktree`, with the slug as id
+   and `--approved <sha>`, the approved head the reviewer returned) as
    in an approved change and report in
-   a few lines: what changed, commits, gate and review.
+   a few lines: what changed, commits, gate and review. A commit made after
+   the review is refused there: it goes back to the reviewer first.
 
 ## Change cycle
 1. Classify the change size and ask the spec-writer to create it (it runs
@@ -138,30 +141,43 @@ Ad-hoc task:
      started it (fixes, new tasks, decisions, validation bugs). Show how many
      rounds there were and what started each one, in one line per round,
      and ask whether to go on (`Go on` / `Stop here`).
-6. Last round `APPROVED` → confirm the "fix before archiving"
-   findings are applied (`<!-- applied -->`). Then:
-{{#if HAS_FRONTEND}}
-   - change **with a delivered screen**: call the validator;
-   - **backend-only** change (section "3. Validation" with no tasks): do not call the
-     validator; go to step 8. Its scenarios are checked through the screen that
-     consumes them, in the change that delivers it.
-{{else}}
-   - call the validator, which checks the scenarios through the API (HTTP, CLI or SQL).
-{{/if}}
+6. Last round `APPROVED` → when it left "fix before archiving" findings,
+   ask each owner to apply them (new commit, gate recorded again,
+   `<!-- applied: R<k> <sha> -->`) and call the reviewer for **one
+   verification round** of the applied commits; a blocking finding in it
+   follows step 5. Every commit of the change is now in a round. Then:
+   - section "3. Validation" has tasks: call the validator. It checks the
+     scenarios from outside, through the boundary each task names{{#if HAS_FRONTEND}} (the
+     screen for what a screen shows; the API, the queue, the database or the
+     CLI for the rest){{else}} (HTTP, queue, database or CLI){{/if}};
+   - section 3 has no tasks and a waiver line (`Validation waived by <who> on
+     <date>: <reason>`): no validator; go to step 8 and repeat the waiver and
+     its reason in your final report. A waived change was not validated: never
+     report it as validated or as passed;
+   - section 3 has neither (an older change): decide by "Validation" in the
+     flow rules and ask the spec-writer to record the tasks or the waiver
+     before going on.
    A change with no code (no commit) skips the review: ask the
    spec-writer to record in the `tasks.md` header "Code review
    waived by the orchestrator on <date>: change with no code".
 7. Validation rejected → call the responsible dev citing `validation-report.md`; they fix it
    with a unit test that reproduces the bug (e2e only if the failure is in the base
    flow). The fix creates new commits, which go through a new reviewer
-   round before the validator again. On the second failure of the same task,
+   round before the validator again: the validation is of a head, and the
+   report names it (`Validated at:`). On the second failure of the same task,
    stop and consult the user.
 8. Review `APPROVED` (or a recorded waiver), applied items recorded and,
    when the change has validation, validation approved → ask the dev who owns each front
    to integrate `change/<id>` (skill `worktree`: merge, gate{{#unless GIT_NO_PUSH}}, push{{/unless}} and
    closing the worktree) into the working branch
    ({{#if HAS_BACKEND}}`{{BACKEND_BRANCH}}`{{/if}}{{#if HAS_FRONTEND}}{{#unless SAME_DIR}} / `{{FRONTEND_BRANCH}}`{{/unless}}{{/if}}) and ask the
-   spec-writer to archive the change.
+   spec-writer to archive the change. `wt.sh integrate` checks the change
+   before the merge (every commit recorded and reviewed, last round
+   approved, green gate at the head, validation at the head) and refuses
+   otherwise, naming what is missing: get exactly that (a verification
+   round, the gate, a new validation) and ask for the integration again.
+   Never ask a dev to merge by hand, or anyone to edit a report or a marker,
+   to get past a refusal.
 
 ## Resuming a change
 `/team resume <id>` (or the user asking to go on with a change whose last
@@ -193,8 +209,12 @@ you call reads its own section's markers and the worktree before coding.
   real clock; your delegation prompt says which value. Spec-writer: `spec developer` when it returns a round with
   `D-<n>` open, `approval developer` when the proposal is ready, `archived queue` when archiving, and `fix`/`validation`/
   `integration` when you ask it to record a review or validation result. Dev:
-  `build <dev>` when starting a section, `review reviewer` when
-  closing it, `integration orchestrator` after integrating. Validator:
+  `build <dev>` when starting a section (or `fix <dev>` for a fix round) and
+  `close <dev>` when closing it: the script keeps the open fronts in a
+  `<!-- fronts: … -->` line under the state line and moves the change to
+  `review` by itself when the last front closes and sections 0 to 2 have no
+  `[ ]` task; until then the stage stays, waiting for the front still open
+  or, with tasks nobody is on, for you. `integration orchestrator` after integrating. Validator:
   `validation validator` when it starts, `integration <dev>` when it marks section 3. The dashboard shows
   the declared stage and the resume reads it first.
 - **Check the state before moving on:** before you call the next agent, read the
@@ -245,17 +265,33 @@ you call reads its own section's markers and the worktree before coding.
   updates the proposal and returns the next round, if any.
 - **Gate:** trust the `<!-- gate: ... -->` line and do not rerun the gate.
   Missing record or outdated sha: delegate to the dev (or to a Haiku
-  agent, `model: "haiku"`) to record it; never a blocking finding. Gate never in parallel with e2e.
+  agent, `model: "haiku"`) to run it and record it; never a blocking finding,
+  and never the reviewer's or the validator's job. The integration refuses a
+  head with no green gate line. Gate never in parallel with e2e.
 - **Tests:** focus on unit tests (every rule and edge case). Minimal e2e: one
   base-flow suite per backend change (few tests, no edge cases) and one
   base-flow script per screen on the frontend. During the change, only the
   suite or script created or changed runs (`FILTER`), declared in
   `<!-- e2e: FILTER=<suites> -->`; the full run happens in a package
   verification change, not in every change.
-- **Review:** findings are blocking, fix before archiving
-  (dev applies, filtered gate, `<!-- applied: R<k> <sha> -->`, no new
-  round) or backlog (the spec-writer moves it to the tech-debt document). A round after
-  a fix is a verification round.
+- **Review:** the reviewer reads every commit of `<working
+  branch>..change/<id>` (`wt.sh manifest <id>` lists them), not a list typed
+  by someone. Findings are blocking, fix before archiving
+  (dev applies, filtered gate, `<!-- applied: R<k> <sha> -->`, then one
+  verification round of the applied commits) or backlog (the spec-writer moves it to the tech-debt document). A round after
+  a fix is a verification round. A commit that reaches the branch after the
+  last round (a fix, an applied item, a merge of the working branch) always
+  gets a round before the integration.
+- **Validation:** decided by what the change alters, not by the project
+  having a frontend. A change that alters something observable from outside
+  (an HTTP or RPC endpoint or its authorization, a message or event published
+  or consumed, a scheduled job, a migration or stored data, a CLI, a screen)
+  has tasks in section "3. Validation", one per boundary, and the validator
+  checks it through that boundary. Only a change with no behavior change
+  (documentation, a refactoring the existing tests cover, tooling) is
+  waived, with the line `Validation waived by <who> on <date>: <reason>` in
+  section 3. A waiver, a scenario that did not run and a check against a
+  mock are reported as what they are, never as passed.
 - **Worktree:** every change (and ad-hoc task) has the branch `change/<id>`
   and a worktree in `.claude/worktrees/`, created by the dev with the
   `worktree` skill; the main checkout stays on the working branch. The

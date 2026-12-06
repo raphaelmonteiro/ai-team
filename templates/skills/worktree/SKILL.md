@@ -30,6 +30,9 @@ what, in the main checkout, would be {{#if HAS_BACKEND}}`{{BACKEND_DIR}}/`{{/if}
   stack's dependencies before the first gate.
 - Never switch branches inside the worktree or work in another
   change's worktree.
+- `.claude/skills/worktree/wt.sh manifest <id>` lists, per repository, the
+  base, the head and every commit the integration would bring in: use it to
+  fill `<!-- commits: -->` without leaving one out.
 
 ## Artifacts stay in the main checkout
 `{{OPENSPEC_DIR}}/changes/<id>/` (`tasks.md`, `design.md`, reports) and
@@ -48,10 +51,22 @@ you brought up.
 After an approved review (and validation, when there is one), the orchestrator asks each
 dev to integrate their front:
 
-1. `.claude/skills/worktree/wt.sh integrate <id> <front>`: `merge --no-ff`
-   of `change/<id>` into the working branch, in the main checkout; prints
-   the merge sha. If the main checkout is not on the working branch
-   or there is a conflict, the script does not integrate: return the message to the orchestrator.
+1. `.claude/skills/worktree/wt.sh integrate <id> <front>`: checks the change
+   and then does the `merge --no-ff` of `change/<id>` into the working
+   branch, in the main checkout; prints the merge sha. The check (`wt.sh
+   verify <id> <front>` runs it alone and changes nothing): every commit of
+   `<working branch>..change/<id>` is recorded in `tasks.md` and listed in a
+   `Commits reviewed:` line of `review-report.md`; the last review round is
+   `APPROVED`; a gate line cites the head with every result `0`; when section
+   3 has tasks, the validation is `APPROVED` at that head; the worktree has
+   nothing uncommitted. An ad-hoc task has no artifacts: `wt.sh integrate
+   <slug> <front> --approved <sha>`, with the head the reviewer approved.
+   If the check fails, the main checkout is not on the working branch
+   or there is a conflict, the script does not integrate: return the message
+   to the orchestrator. What is missing is a review round, a gate or a
+   validation, and the orchestrator asks for it: do not merge by hand and do
+   not touch a report or a marker to get past the check. A second call on an
+   integrated change does nothing and prints the same merge sha.
 2. Run the gate in the main checkout. Red: do not push, do not undo
    the merge; return the output to the orchestrator.
 3. Green: {{#if GIT_NO_PUSH}}nothing to push; the developer pushes the working branch{{else}}`git push origin <working branch>`{{/if}}.
@@ -64,4 +79,5 @@ Return the merge sha and the gate line.
 ## Prohibited
 `git worktree remove --force`, deleting a `.claude/worktrees/` folder by hand,
 `git worktree prune` with another change's worktree, integrating without the
-orchestrator's request.
+orchestrator's request, merging `change/<id>` into the working branch by
+hand.

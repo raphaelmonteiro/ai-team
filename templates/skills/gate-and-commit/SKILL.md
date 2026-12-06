@@ -47,19 +47,33 @@ in `design.md` and in `.claude/ai-team.conf`.
 ## Commit
 - Only the task's files, added by path (`git add <file>`);
   never `git add -A`/`.`/`-u`, never `--no-verify`.
-- Do not leave a change of yours uncommitted: the reviewer reviews only the
-  recorded commits.
+- Do not leave a change of yours uncommitted, and record every commit you
+  make on `change/<id>` in your section (`<!-- commits: -->`): what is
+  integrated is the branch, and `wt.sh integrate` refuses a commit that is
+  not recorded and reviewed, and a worktree with uncommitted changes.
+- Once a commit is recorded, never rewrite it (`commit --amend`, `rebase`):
+  the review covers commits by their sha, so a rewritten commit is an
+  unreviewed one. A mistake is fixed with a new commit.
 
 ## Declared state
-The `tasks.md` header has one line `<!-- state: … -->`. Never edit it by
+The `tasks.md` header has one line `<!-- state: … -->` and, while devs
+work, `<!-- fronts: … -->` under it. Never edit them by
 hand: run `.claude/ai-team/dashboard/state.sh <change-id> <stage> <who> [note]`
 (from the project root or the worktree; it writes the main checkout's
 `tasks.md` with the real UTC clock). Run `build <your agent name>` when you
-start a section, `review reviewer` when you close it, and `integration
+start a section, `close <your agent name>` when you close it, and `integration
 orchestrator` right after `wt.sh integrate`. A fix round (findings or
-validation bugs) runs `fix <your agent name>` when you start and `review
-reviewer` when you close it. Exit 3 means the move is not allowed from the
-current stage: do not force it; report the message to the orchestrator.
+validation bugs) runs `fix <your agent name>` when you start and `close
+<your agent name>` when you close it. `close` takes your front out of the
+open ones; the script moves the change to `review` by itself when the last
+front closes and sections 0 to 2 have no `[ ]` task, so a dev that is still
+working is never cut short. Put the line it prints in your reply. Exit 3
+means the move is not allowed from the current stage: do not force it;
+report the message to the orchestrator.
+
+`tasks.md` is shared with the other fronts: change only your own section
+(your tasks and your markers), with Edit on the lines you change, never by
+writing the whole file again.
 
 ## Closing the section
 Run the quick gate and the change's filtered e2e and write at the end of your
@@ -72,7 +86,12 @@ Run the quick gate and the change's filtered e2e and write at the end of your
 ```
 
 In `gate`, one `name=code` pair per command of the front's gate (e.g.
-`lint=0 typecheck=0 test=0 build=0 e2e=0`), with the sha of the last commit.
+`lint=0 typecheck=0 test=0 build=0 e2e=0`), with the sha of the last commit,
+the head of `change/<id>`. The integration accepts only a gate recorded at
+the head with every result `0`: after any later commit (a fix, an applied
+item, a merge of the working branch) run the gate and write the line again.
+A command that did not run is not recorded as `0`: leave it out and say why
+in the reply.
 No e2e in the section: omit the `e2e` line.
 
 ## Push
@@ -80,16 +99,19 @@ No e2e in the section: omit the `e2e` line.
 No push by the agents (`GIT_NO_PUSH=1` in the conf): `change/<id>` and the
 working branch stay local and the developer pushes. Write the closing gate
 without a push.
-- Never `--force` on a shared branch; `--force-with-lease` only on
-  `change/<id>`, after a rebase.
 {{else}}
 When writing the closing gate, from the worktree: `git push -u origin change/<id>`.
 The working branch only gets a push at integration (skill `worktree`).
-- Never to the protected branch; never `--force` on a shared branch.
-- `--force-with-lease` only on `change/<id>`, after a rebase.
+- Never to the protected branch.
 - Before the first push of a new branch, check that there is no `.env` or
   secrets in the commits.
 {{/if}}
+- Never a forced push, on any branch: no `--force`, no `--force-with-lease`,
+  no `+<refspec>`. A hook refuses them, and nothing in the cycle needs one.
+- `change/<id>` fell behind the working branch, or the integration reported
+  a conflict: in the worktree, `git merge <working branch>`, resolve, run the
+  gate, record the merge commit (`<!-- commits: -->`) and the gate line. The
+  orchestrator sends the merge to a verification round. Never rebase.
 
 ## Reviewer findings
 - Blocking `R<k>` addressed to you: its `Fix:` line is the direction, not
@@ -116,9 +138,13 @@ The working branch only gets a push at integration (skill `worktree`).
   return the finding with the reason so the orchestrator sends it back to
   the reviewer. The reply lists, per `R<k>`: the test that failed before,
   the callers checked and the other places fixed.
-- "Fix before archiving": new commit, filtered gate and
-  `<!-- applied: R<k> <sha> -->` in your section; there is no new round.
+- "Fix before archiving": new commit, filtered gate recorded again at the
+  new head and `<!-- applied: R<k> <sha> -->` in your section. The
+  orchestrator then asks the reviewer for one verification round of the
+  applied commits: nothing reaches the working branch without being read.
 
 ## Ad-hoc task
 No change and no `tasks.md`: everything above applies, except the markers. Return
-in the reply the shas and the gate line (`<sha> lint=0 test=0 ...`).
+in the reply the shas and the gate line (`<sha> lint=0 test=0 ...`). The
+integration takes the head the reviewer approved: `wt.sh integrate <slug>
+<front> --approved <sha>`; a commit after the review needs a new review.

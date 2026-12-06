@@ -117,7 +117,7 @@ Pass them after `bash -s --`, or straight to `./install.sh [options] [project]` 
 | Docs | `CLAUDE.md`/`AGENTS.md`, `*standards*`/`*padroes*`/`CONTRIBUTING`, `*environment*`/`*ambiente*`/`*setup*`, `*architecture*`/`*arquitetura*`/`adr*` |
 | Infra | docker-compose, Dockerfiles, Makefile, CI (GitHub Actions, GitLab, Bitbucket, CircleCI, Jenkins, pre-commit, husky) |
 
-An API-only project gets no `integrator`, and the validator tests through the API. A meta-framework (Next, Nuxt, Laravel + Inertia) gets both devs in the same package.
+An API-only project gets no `integrator`, and the validator tests through the API, the queue or the database, whatever the change alters. A meta-framework (Next, Nuxt, Laravel + Inertia) gets both devs in the same package.
 
 ## Requirements
 
