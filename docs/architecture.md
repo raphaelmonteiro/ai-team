@@ -90,6 +90,11 @@ In a project using the `generic` profile the agents are rendered: the change goe
 - `auth.mjs`: token for remote access.
 - `launch.mjs`: sessions from the dashboard, run through the `claude` CLI with no shell: a read-only question (`claude -p` with the reading tools only, on a copy of a session when one is named), a background session (`claude --bg`) and a message to an idle one (`claude stop` then `--bg --resume`); it also reads the running sessions (`~/.claude/sessions/`). `compose.mjs` is its page side (the box) and `thread.mjs` the session's conversation in it (read from `/api/tail`, `tail.mjs`). See `docs/dashboard-reference.md`, "Sessions from the dashboard".
 - Hooks: `hook.sh` and `hook.mjs`; `guard.mjs` is the `PreToolUse` guard of the team's subagents. Details in `docs/dashboard-reference.md`.
+- **Three scripts hold what the agent files promise.** The prose says what each role does; these refuse the part that can be checked, so a confused or compacted agent cannot do it anyway:
+  - `templates/skills/worktree/wt.sh` (`integrate`, `verify`, `manifest`): a change reaches the working branch only when every commit of `<working branch>..change/<id>` is recorded and reviewed, the last round is approved, and the gate and the validation are of the head. The list comes from git, never from what an agent typed. Table in `docs/workflow.md`, "What `wt.sh integrate` checks before the merge".
+  - `dashboard/state.sh`: the only writer of the declared state, under a lock, with a compare before an atomic replace; it tracks the open fronts and moves a change to `review` only when all of them closed. `docs/dashboard-reference.md`, "Declared state".
+  - `dashboard/guard.mjs`: per-role limits on commands and files, with paths resolved and confined to the project. Same document, "Agent guard".
+  None of them is a sandbox: they read artifacts and commands, and a developer can always merge by hand. They exist so that the default path is the checked one.
 
 ## Decisions and whys
 - Dashboard with no npm dependencies: installs by copying, no `npm install` in the target project (inferred, to be confirmed).

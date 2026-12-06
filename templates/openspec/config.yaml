@@ -19,8 +19,4 @@ rules:
     - "Exactly these sections, in this order, even when one stays empty: ## 0. Infra (provisioner), ## 1. Backend (builder), ## 2. Frontend (integrator), ## 3. Validation (validator)."
     - "Each task is numbered (1.2), small (one endpoint, one integration) and states its dependencies in an HTML comment: <!-- depends on: 1.2 -->."
     - "Each of sections 0 to 2 that produces code ends with <!-- commits: --> for its owner to fill. Code review is not a section or a task."
-{{#if HAS_FRONTEND}}
-    - "Section 3 has 'Validate all scenarios in specs/' when the change delivers a screen; a backend-only change leaves it empty."
-{{else}}
-    - "Section 3 always has 'Validate all scenarios in specs/' (through the API: HTTP, CLI or SQL)."
-{{/if}}
+    - "Section 3 is decided by what the change alters, not by the project's layout. A change that alters something observable from outside (endpoint or its authorization, message or event, job, migration or stored data, CLI, screen) has one 'Validate all scenarios in specs/' task per boundary, naming it (API, queue, database, CLI, screen). Only a change with no behavior change leaves it without tasks, with the line 'Validation waived by <who> on <date>: <reason>'."

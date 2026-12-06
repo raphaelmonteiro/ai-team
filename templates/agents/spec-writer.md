@@ -63,10 +63,16 @@ of the reply and stop after the proposal: the orchestrator calls you again on Op
    the proposal; negative scenarios in every spec; tasks in the sections
    `## 0. Infra`, `## 1. Backend`, `## 2. Frontend`, `## 3. Validation`, in
    this order, with `<!-- depends on: 1.2 -->`, each section 0–2 with code
-   ending in `<!-- commits: -->`{{#if HAS_FRONTEND}}, section 3 with "Validate all scenarios in
-   specs/" only when the change delivers a screen (a backend-only change lists,
-   in the screen change that consumes it, the specs to check){{else}}, section 3 always with "Validate all
-   scenarios in specs/" (through the API: HTTP, CLI or SQL){{/if}}. Without `rules:` in that file
+   ending in `<!-- commits: -->`, and section 3 decided by what the change
+   alters, not by the project having a frontend. A change that alters
+   something observable from outside (an HTTP or RPC endpoint or its
+   authorization, a message or event published or consumed, a scheduled job,
+   a migration or stored data, a CLI, a screen) gets one "Validate all
+   scenarios in specs/" task per boundary, naming it (`3.1 Validate the
+   scenarios through the API`, `3.2 … through the screen`). Only a change
+   with no behavior change (documentation, a refactoring the existing tests
+   cover, tooling) leaves section 3 without tasks, with the line `Validation
+   waived by spec-writer on <date>: <reason>`. Without `rules:` in that file
    (OpenSpec initialized after the install), the format is the same.
    Fetch the instructions of every artifact in one Bash call before writing.
 4. `proposal.md`: each Edge cases question with a proposed answer and source.
@@ -112,8 +118,8 @@ With proposal, specs and tasks generated, apply the `grilling` skill to the
 draft: build the change's decision tree and walk it until the
 frontier is empty. As a subagent, you do not talk to the user,
 so adapt the skill like this:
-- **Facts:** answer them yourself from the sources above (reading or with an
-  exploration subagent) and fix the artifacts. Never leave to the
+- **Facts:** answer them yourself from the sources above, by reading them
+  (you have no subagent to send), and fix the artifacts. Never leave to the
   user what can be found out.
 - **Decisions:** each question only the user can decide becomes a `D-<n>` in the
   **Open decisions** section of the proposal, in the skill's format (worded so

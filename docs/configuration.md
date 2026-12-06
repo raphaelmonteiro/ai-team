@@ -149,7 +149,7 @@ The detector gets the stack, the commands and the branches right in most project
 └── docs/                  what the team writes: lessons, tech debt
 ```
 
-An API-only project (FastAPI, Go, NestJS with no front) gets no `integrator`, and the validator checks through the API. A project with a meta-framework (Next, Nuxt, Laravel + Inertia) gets both devs in the same package.
+An API-only project (FastAPI, Go, NestJS with no front) gets no `integrator`, and the validator checks through the API, the queue or the database, whatever the change alters. A project with a meta-framework (Next, Nuxt, Laravel + Inertia) gets both devs in the same package.
 
 The team stays out of the project's own tree: besides `.claude/`, it writes only to `.ai-team/` at the root (one hidden folder), never to the root or to the packages' folders; a team that already keeps `openspec/` at the root keeps it there unless it chooses to move it. Docs the project already has are read and completed where they are.
 
@@ -167,8 +167,8 @@ The team stays out of the project's own tree: besides `.claude/`, it writes only
 │   ├── provisioner.md         local environment, containers, OpenSpec (Sonnet, medium)
 │   ├── builder.md             API from the specs; writes design.md (Sonnet, high)  [if there is a backend]
 │   ├── integrator.md          screens and API integration (Sonnet, high)           [if there is a frontend]
-│   ├── reviewer.md            reviews recorded commits; only writes review-report.md (Opus, high)
-│   └── validator.md           validates scenarios through the UI or the API; only writes validation-report.md (Sonnet, medium)
+│   ├── reviewer.md            reviews every commit of the change; only writes review-report.md (Opus, high)
+│   └── validator.md           validates scenarios from outside (screen, API, queue, database, CLI); writes validation-report.md and its evidence (Sonnet, medium)
 ├── skills/
 │   ├── team/                  /team: the current session starts acting as orchestrator
 │   ├── onboarding/            /onboarding: the team investigates the project and records context, standards and environment
