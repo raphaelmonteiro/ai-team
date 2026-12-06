@@ -183,15 +183,46 @@ const allowed = (r, msg) => assert.equal(r, null, msg);
   denied(real(`git -C ${path.join(root, 'wt')} push origin main`), 'push to main from the worktree: same repository');
   allowed(real('cd api && git commit -m x'), 'the package repository protects release, not main');
   denied(real('cd api && git push origin release'), 'push to the package protected branch');
+  // the folder of a subshell does not leak, a pushd is undone by its popd, and a folder the guard cannot know or
+  // that is no repository is judged as the session's own
+  denied(real('(cd /tmp && ls) && git commit -m x'), 'a cd inside a subshell stays there');
+  denied(real('pushd /tmp && ls && popd && git commit -m x'), 'popd comes back');
+  denied(real('cd $(git rev-parse --show-toplevel) && git commit -m x'), 'a cd the guard cannot follow keeps the folder');
+  denied(real('cd "$CLAUDE_PROJECT_DIR" && git commit -m x'), 'a cd into a variable keeps the folder');
+  denied(real('cd /nonexistent-ai-team && git commit -m x'), 'a folder that is not there is judged as the session folder');
+  allowed(real(`(cd ${path.join(root, 'wt')} && git commit -m x)`), 'the subshell itself is in the worktree');
+  denied(real('git push origin 2>&1'), 'a redirection is not a refspec: the push goes to the current branch');
+  denied(real('git push origin > /tmp/push.log'), 'nor is the file of a redirection');
+  allowed(real('git push origin change/x 2>&1 | tail -5'), 'the change branch, with a redirection');
   fs.rmSync(root, { recursive: true, force: true });
 }
 {   // a command is read the way the shell splits it: quotes, spaces, chains, groups
   assert.deepEqual(lex('cd "/a b/c" && git -C \'/x y\' add -A').map((p) => p.words), [['cd', '/a b/c'], ['git', '-C', '/x y', 'add', '-A']]);
   assert.deepEqual(lex('echo "a && b; c | d" | cat').map((p) => p.words), [['echo', 'a && b; c | d'], ['cat']]);
-  assert.deepEqual(lex('a 2>&1 | b &> f; (c d) ; e\\ f g\\\nh').map((p) => p.words), [['a', '2>&1'], ['b', '&>', 'f'], ['c', 'd'], ['e f', 'gh']]);
+  assert.deepEqual(lex('a 2>&1 | b &> f; (c d) ; e\\ f g\\\nh').map((p) => p.words), [['a'], ['b'], ['c', 'd'], ['e f', 'gh']], 'redirections are not arguments');
+  assert.deepEqual(lex('(cd /tmp && ls) && git status > out.txt').map((p) => [p.sub, p.words]), [['1', ['cd', '/tmp']], ['1', ['ls']], ['', ['git', 'status']]], 'a subshell is named');
   assert.deepEqual(lex('x=$(git rev-parse HEAD) & wait').map((p) => p.words), [['x=$'], ['git', 'rev-parse', 'HEAD'], ['wait']]);
   assert.equal(lex('docker compose down -v && true')[0].text, 'docker compose down -v');
   assert.deepEqual(lex(''), []);
+  // what the shell does not run is not read as a command; what it runs inside quotes or as text is
+  for (const dev of ['builder', 'integrator', 'provisioner']) {
+    denied(bash(dev, "# Let's stage everything\ngit add -A && git commit -m wip"), `${dev}: an apostrophe in a comment hides nothing`);
+    denied(bash(dev, "# don't run hooks\ngit commit --no-verify -m x"), `${dev}: the command after a comment is read`);
+    denied(bash(dev, "cat > /tmp/n.txt <<'EOF'\nIt's done\nEOF\ngit push --force origin change/x"), `${dev}: the command after a here-document is read`);
+    allowed(bash(dev, 'cat > notes.txt <<EOF\nnever run git add -A here\nEOF'), `${dev}: the text of a here-document is not a command`);
+    allowed(bash(dev, 'git status # git add -A would be wrong'), `${dev}: a trailing comment is not a command`);
+    denied(bash(dev, 'bash <<EOF\ngit add -A\nEOF'), `${dev}: a here-document fed to a shell is commands`);
+    denied(bash(dev, 'bash -c "git add -A"'), `${dev}: bash -c runs its text`);
+    denied(bash(dev, "eval 'git push --force origin x'"), `${dev}: eval runs its text`);
+    denied(bash(dev, 'echo "$(git add -A)"'), `${dev}: a substitution inside double quotes runs`);
+    denied(bash(dev, 'echo "`git stash`"'), `${dev}: backticks inside double quotes run`);
+    denied(bash(dev, 'git commit -nm wip'), `${dev}: -n in a cluster`);
+    denied(bash(dev, 'git commit -anm wip'), `${dev}: -n in a longer cluster`);
+    allowed(bash(dev, 'git commit -m "-n is only text"'), `${dev}: a message that looks like a flag`);
+    allowed(bash(dev, 'git commit -mnotes'), `${dev}: letters after -m are the message`);
+    allowed(bash(dev, 'git commit -m x 2>&1 | tail -3'), `${dev}: a redirection after a commit`);
+  }
+  denied(bash('reviewer', "# it's fine\ngit checkout main"), 'reviewer: a comment hides nothing');
   for (const dev of ['builder', 'integrator', 'provisioner']) {
     denied(bash(dev, 'git -C "/work/my project" add -A'), `${dev}: -C with a quoted path that has a space`);
     denied(bash(dev, "git -C '/work/my project' add ."), `${dev}: -C in single quotes`);
@@ -240,6 +271,8 @@ const allowed = (r, msg) => assert.equal(r, null, msg);
     denied(f('reviewer', 'openspec/changes/add-x/../../src/review-report.md', { tool }), `${tool}: dot-dot out of the change`);
     denied(f('reviewer', path.join(out, 'openspec/changes/add-x/review-report.md'), { tool }), `${tool}: the same names in another project`);
     denied(f('reviewer', 'openspec/changes/linked/review-report.md', { tool }), `${tool}: a change folder that is a link out of the project`);
+    denied(f('reviewer', 'openspec/changes/linked/../add-x/review-report.md', { tool }), `${tool}: .. after a link is the parent of where the link leads`);
+    denied(f('reviewer', `${root}/src/y\\..\\..\\openspec\\changes\\add-x\\review-report.md`, { tool }), `${tool}: a backslash is part of a name here, not a separator`);
     denied(f('reviewer', 'openspec/changes/dangling/review-report.md', { tool }), `${tool}: a link that leads nowhere`);
     denied(f('reviewer', 'openspec/changes/archive/review-report.md', { tool }), `${tool}: archive is not a change`);
     denied(f('reviewer', 'openspec/changes/add-x/tasks.md', { tool }), `${tool}: the reviewer does not write tasks.md`);
@@ -288,6 +321,12 @@ const allowed = (r, msg) => assert.equal(r, null, msg);
     denied(cl(c), `cloud review, still refused: ${c}`);
   for (const c of ['git add review-report.md', 'git commit -m x', 'git push']) denied(cl(c, { branch: 'change/add-x' }), `cloud review, off the review branch: ${c}`);
   denied(cl('git push origin review/add-x', { agent: 'validator' }), 'the validator has no cloud review');
+  // only the review branch itself goes up: nothing deleted, no tags, no other branch under its name, redirections aside
+  for (const c of ['git push origin :review/add-x', 'git push --delete origin review/add-x', 'git push -d origin review/add-x', 'git push origin main:review/add-x',
+    'git push origin review/add-x --tags', 'git push --prune origin review/add-x'])
+    denied(cl(c), `cloud review, still refused: ${c}`);
+  for (const c of ['git push origin review/add-x 2>&1', 'git push origin HEAD:review/add-x', 'git push origin review/add-x:review/add-x', 'git commit -m x 2>&1 | tail -3', 'git add review-report.md 2>&1'])
+    allowed(cl(c), `cloud review: ${c}`);
   allowed(cl('git push origin review/add-x', { agent: 'builder' }), 'a dev pushes as before');
 }
 {   // a conf that is there and cannot be read: nothing is assumed unprotected
