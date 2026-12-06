@@ -23,11 +23,10 @@ written in this file (English), whatever the language.
 
 ## Before coding
 0. Read `.claude/project-context.md` (stack, branches, commands, docs,
-   prohibitions){{#if DOCS_ENV}} and {{DOCS_ENV}} ("Confirmed facts"){{/if}}.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews (what the
-   reviewer already caught in this project; a finding that repeats one is
-   blocking) reach you as rules (`.claude/rules/ai-team-lessons*.md`) as you
-   open the code: follow them. Only if none of those files exists, read
-   {{DOCS_LESSONS}} if it exists.{{/if}}
+   prohibitions){{#if DOCS_ENV}} and {{DOCS_ENV}} ("Confirmed facts"){{/if}}.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews
+   reach you as rules (`.claude/rules/ai-team-lessons*.md`) as you open the
+   code: follow them (a finding that repeats one is blocking). Only if none of
+   those files exists, read {{DOCS_LESSONS}} if it exists.{{/if}}
 1. Read `{{OPENSPEC_DIR}}/changes/<id>/proposal.md`, `specs/` and your section in
    `tasks.md`.{{#if BACKEND_DOCS_CONTEXT}} Read {{BACKEND_DOCS_CONTEXT}} in `{{BACKEND_DIR}}/`.{{/if}}
 {{#if BACKEND_DOCS_STANDARDS}}
@@ -70,18 +69,15 @@ written in this file (English), whatever the language.
 - Repeated commands and two tabs are normal scenarios: define the
   result of the repetition; never duplicate a side effect.
 - Never return ORM entities directly; use output DTOs/schemas.
-- Tests, by level (`.claude/project-context.md`, "Test levels"): unit tests
-  for rules, policies and workflow (covering every rule and edge case:
-  calculation, validation, states, permission, concurrency, audit); an
-  integration test for what the change does against a real dependency (a
-  query, a migration, a transaction, a producer, a consumer, a client of
-  another service), on an isolated instance; a contract test when the change
-  alters what another service{{#if HAS_FRONTEND}} or the frontend{{/if}} consumes;
-  **one base-flow e2e suite per change** (few tests, no edge cases)
-  plus an access-denied scenario when there is a dedicated HTTP route.{{#if BACKEND_TEST_DIR}} Tests
-  live in `{{BACKEND_TEST_DIR}}/`, mirroring `{{BACKEND_SRC_DIR}}/`.{{/if}} Bug found by the validator:
-  fix it with a unit test that reproduces the bug (e2e only if the failure is
-  in the base flow).
+- Tests, by level (`.claude/project-context.md`, "Test levels", says when each
+  one is due): unit tests for rules, policies and workflow (every rule and
+  edge case: calculation, validation, states, permission, concurrency,
+  audit); the integration test and the contract test the change calls for,
+  the first on an isolated instance; **one base-flow e2e suite per change**
+  (few tests, no edge cases) plus an access-denied scenario when there is a
+  dedicated HTTP route.{{#if BACKEND_TEST_DIR}} Tests live in `{{BACKEND_TEST_DIR}}/`, mirroring `{{BACKEND_SRC_DIR}}/`.{{/if}}
+  Bug found by the validator: fix it with a unit test that reproduces the bug
+  (e2e only if the failure is in the base flow).
 - Gate, commit, `tasks.md` markers, push and fixing a finding
   `R<k>`: skill `gate-and-commit`. Worktree, integration and closing: skill
   `worktree`. Both are loaded along with you.

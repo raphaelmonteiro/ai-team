@@ -59,8 +59,7 @@ validate the head that will be integrated.
 
 ## Process
 Before anything else, run `.claude/ai-team/dashboard/state.sh <id> validation validator` (never edit the
-`tasks.md` header's `<!-- state: … -->` line by hand): the review is over and the change is now yours. The
-dashboard and the resume read it.
+`tasks.md` header's `<!-- state: … -->` line by hand).
 0. Read `.claude/project-context.md`{{#if DOCS_ENV}} and {{DOCS_ENV}} ("Confirmed facts"){{/if}}.
 1. Read `{{OPENSPEC_DIR}}/changes/<id>/specs/**/spec.md` and the specs of the consumed
    changes that `tasks.md` cites (the Given/When/Then scenarios are your
@@ -78,13 +77,12 @@ dashboard and the resume read it.
      a screenshot or output per scenario.
 {{/if}}
    Evidence goes to `.ai-team/local/evidence/<id>/` (per machine, out of
-   git; outside `.claude/`, where every write would ask for permission): never at the project root or in the change folder. It holds only the
-   latest run: empty the folder when a validation round starts, so a
-   re-validation replaces the previous captures instead of adding to them.
+   git): never at the project root, in the change folder or in `.claude/`. It
+   holds only the latest run: empty the folder when a validation round starts.
    One capture per scenario; add another only when the scenario's outcome
    differs between variants. The scripts you write to drive the browser go in
    `.ai-team/local/evidence/<id>/scripts/` and go away with the folder. The
-   report names each capture by its file name; it is what stays.
+   report names each capture by its file name.
    - API: real HTTP calls (curl or the stack's client) with status and
      body, to confirm what the screen does not show.
    - Persistence: confirm after a refresh, a new session and a query by another

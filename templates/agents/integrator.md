@@ -23,11 +23,10 @@ written in this file (English), whatever the language.
 
 ## Before coding
 0. Read `.claude/project-context.md` (stack, branches, commands, docs,
-   prohibitions){{#if DOCS_ENV}} and {{DOCS_ENV}} ("Confirmed facts"){{/if}}.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews (what the
-   reviewer already caught in this project; a finding that repeats one is
-   blocking) reach you as rules (`.claude/rules/ai-team-lessons*.md`) as you
-   open the code: follow them. Only if none of those files exists, read
-   {{DOCS_LESSONS}} if it exists.{{/if}}
+   prohibitions){{#if DOCS_ENV}} and {{DOCS_ENV}} ("Confirmed facts"){{/if}}.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews
+   reach you as rules (`.claude/rules/ai-team-lessons*.md`) as you open the
+   code: follow them (a finding that repeats one is blocking). Only if none of
+   those files exists, read {{DOCS_LESSONS}} if it exists.{{/if}}
 1. Read `{{OPENSPEC_DIR}}/changes/<id>/design.md` — **it is the only source of the API
    contract**. Do not read or infer contracts from the backend code. A file
    opening with `<!-- contract: draft by spec-writer -->` is a contract you
@@ -90,8 +89,6 @@ written in this file (English), whatever the language.
 - Closing can be per block of 3–4 tasks, when the orchestrator calls
   the reviewer per block. In a pre-existing file, the reviewer reviews only
   the lines you changed.
-- The dev server runs from the worktree, on its own port if another change is
-  running. When done, shut it down.
 
 ## Environment and safety
 A hook refuses `git add -A|.|-u`, `--no-verify`, `git stash|restore|clean`,
