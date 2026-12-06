@@ -6,11 +6,9 @@ user-invocable: false
 
 # Gate, commit and push
 
-The single protocol for the fronts that commit code. What is specific to your
-role (layers, tests, contract) is in your agent; here is only the
-path of a change up to the push. Where the code is edited and how the
-change reaches the working branch is in the `worktree` skill: the commits
-go to `change/<id>`, in the change's worktree.
+The path of a change up to the push, for the fronts that commit code; what is
+specific to your role is in your agent. The commits go to `change/<id>`, in
+the change's worktree (skill `worktree`).
 
 ## Fronts
 {{#if HAS_BACKEND}}
@@ -30,10 +28,23 @@ go to `change/<id>`, in the change's worktree.
 {{/unless}}
 {{/if}}
 
+{{#if BACKEND_GATE}}
+{{#if HAS_FRONTEND}}
+{{#unless SAME_DIR}}
+{{#unless FRONTEND_GATE}}
 No gate detected: use the commands in `.claude/project-context.md`; if
 those are empty too, define lint/test/build with the change and record them
 in `design.md` and in `.claude/ai-team.conf`.
 
+{{/unless}}
+{{/unless}}
+{{/if}}
+{{else}}
+No gate detected: use the commands in `.claude/project-context.md`; if
+those are empty too, define lint/test/build with the change and record them
+in `design.md` and in `.claude/ai-team.conf`.
+
+{{/if}}
 ## During the section
 - The gate runs inside the change's worktree.
 - Quick gate before the `[x]` of each task and each intermediate commit:
@@ -64,19 +75,16 @@ in `design.md` and in `.claude/ai-team.conf`.
 
 ## Declared state
 The `tasks.md` header has one line `<!-- state: … -->` and, while devs
-work, `<!-- fronts: … -->` under it. Never edit them by
-hand: run `.claude/ai-team/dashboard/state.sh <change-id> <stage> <who> [note]`
-(from the project root or the worktree; it writes the main checkout's
-`tasks.md` with the real UTC clock). Run `build <your agent name>` when you
-start a section, `close <your agent name>` when you close it, and `integration
-orchestrator` right after `wt.sh integrate`. A fix round (findings or
-validation bugs) runs `fix <your agent name>` when you start and `close
-<your agent name>` when you close it. `close` takes your front out of the
-open ones; the script moves the change to `review` by itself when the last
-front closes and sections 0 to 2 have no `[ ]` task, so a dev that is still
-working is never cut short. Put the line it prints in your reply. Exit 3
-means the move is not allowed from the current stage: do not force it;
-report the message to the orchestrator.
+work, `<!-- fronts: … -->` under it. Never edit them by hand: run
+`.claude/ai-team/dashboard/state.sh <change-id> <stage> <who> [note]` (from
+the project root or the worktree; it writes the main checkout's `tasks.md`).
+Run `build <your agent name>` when you start a section
+(`fix <your agent name>` in a fix round, for findings or validation bugs),
+`close <your agent name>` when you close the section or the fix round, and
+`integration orchestrator` right after `wt.sh integrate`. The script moves the change to `review` by itself when the last
+front closes and sections 0 to 2 have no `[ ]` task. Put the line it prints
+in your reply. Exit 3 means the move is not allowed from the current stage:
+do not force it; report the message to the orchestrator.
 
 `tasks.md` is shared with the other fronts: change only your own section
 (your tasks and your markers), with Edit on the lines you change, never by
