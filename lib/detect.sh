@@ -372,6 +372,15 @@ detect_pkg() { # dir -> P_*
       json_key "$f" "@inertiajs/react" && front="Inertia/React"
       json_key "$f" "@inertiajs/vue3" && front="Inertia/Vue"
     fi
+    # Next.js: the router by its folder (app/ or pages/, at the package root or under src/)
+    if [[ "$front" == "Next.js" ]]; then
+      local ra=0 rp=0
+      [[ -d "$d/app" || -d "$d/src/app" ]] && ra=1
+      [[ -d "$d/pages" || -d "$d/src/pages" ]] && rp=1
+      if [[ $ra -eq 1 && $rp -eq 1 ]]; then front="Next.js App + Pages Router"
+      elif [[ $ra -eq 1 ]]; then front="Next.js App Router"
+      elif [[ $rp -eq 1 ]]; then front="Next.js Pages Router"; fi
+    fi
     local extras=""
     json_key "$f" "vite" && extras="$extras Vite"
     json_key "$f" "@tanstack/react-query" && extras="$extras TanStack Query"
@@ -392,15 +401,29 @@ detect_pkg() { # dir -> P_*
     json_key "$f" "@mikro-orm/core" && orm="MikroORM"
     json_key "$f" "knex" && [[ -z "$orm" ]] && orm="Knex"
     json_key "$f" "pg" && db="PostgreSQL"
+    { json_key "$f" "postgres" || json_key "$f" "@neondatabase/serverless" || json_key "$f" "@vercel/postgres"; } && db="PostgreSQL"
     json_key "$f" "mysql2" && db="MySQL"
     json_key "$f" "mongodb" && db="MongoDB"
     { json_key "$f" "better-sqlite3" || json_key "$f" "sqlite3"; } && db="SQLite"
+    # Prisma: the datasource's provider names the database when no driver did (the connection URL is never read)
+    if [[ -z "$db" && -f "$d/prisma/schema.prisma" ]]; then
+      case "$(sed -nE 's/^[[:space:]]*provider[[:space:]]*=[[:space:]]*"(postgresql|postgres|mysql|sqlite|mongodb|sqlserver|cockroachdb)".*/\1/p' "$d/prisma/schema.prisma" | head -1)" in
+        postgresql|postgres) db="PostgreSQL" ;; mysql) db="MySQL" ;; sqlite) db="SQLite" ;;
+        mongodb) db="MongoDB" ;; sqlserver) db="SQL Server" ;; cockroachdb) db="CockroachDB" ;;
+      esac
+    fi
     { json_key "$f" "ioredis" || json_key "$f" "redis"; } && db="${db:+$db + }Redis"
+    # message broker, by the client the package declares
+    if json_key "$f" "kafkajs" || json_key "$f" "@confluentinc/kafka-javascript" || json_key "$f" "node-rdkafka"; then msg="Kafka"; fi
+    if json_key "$f" "amqplib" || json_key "$f" "amqp-connection-manager" || json_key "$f" "@golevelup/nestjs-rabbitmq"; then msg="${msg:+$msg + }RabbitMQ"; fi
     # tests
     json_key "$f" "vitest" && test="Vitest"
     json_key "$f" "jest" && test="Jest"
     json_key "$f" "mocha" && test="Mocha"
     json_key "$f" "supertest" && test="${test:+$test + }Supertest"
+    { json_key "$f" "@testing-library/react" || json_key "$f" "@testing-library/vue" || json_key "$f" "@testing-library/svelte" || json_key "$f" "@testing-library/angular"; } && test="${test:+$test + }Testing Library"
+    json_key "$f" "msw" && test="${test:+$test + }MSW"
+    json_key "$f" "testcontainers" && test="${test:+$test + }Testcontainers"
     json_key "$f" "@playwright/test" && test="${test:+$test + }Playwright"
     json_key "$f" "cypress" && test="${test:+$test + }Cypress"
     # scripts → commands (the package Makefile wins; see below)

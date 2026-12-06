@@ -185,5 +185,30 @@ P="$S/node-tiers"; mkdir -p "$P/src"
 echo '{ "name": "tiers", "scripts": { "test": "jest", "test:integration": "jest -c jest.int.json", "test:e2e": "jest -c jest.e2e.json" }, "dependencies": { "express": "^5" }, "devDependencies": { "jest": "^30" } }' > "$P/package.json"
 touch "$P/package-lock.json"
 
+# --- TypeScript full stack: NestJS (Prisma on PostgreSQL by the schema alone, Kafka) + Next.js App Router
+P="$S/nest-next"; mkdir -p "$P/apps/api/src" "$P/apps/api/prisma" "$P/apps/api/test" "$P/apps/web/src/app" "$P/apps/web/e2e"
+echo '{ "name": "shop", "private": true, "packageManager": "pnpm@9.0.0" }' > "$P/package.json"
+echo 'packages: ["apps/*"]' > "$P/pnpm-workspace.yaml"; touch "$P/pnpm-lock.yaml"
+cat > "$P/apps/api/package.json" <<'EOF'
+{
+  "name": "api",
+  "scripts": { "build": "nest build", "lint": "eslint .", "test": "jest", "test:integration": "jest -c test/jest-int.json", "test:e2e": "jest -c test/jest-e2e.json", "start:dev": "nest start --watch" },
+  "dependencies": { "@nestjs/core": "^11", "@nestjs/platform-fastify": "^11", "@prisma/client": "^6", "kafkajs": "^2" },
+  "devDependencies": { "jest": "^30", "supertest": "^7", "testcontainers": "^10", "typescript": "^5", "prisma": "^6" }
+}
+EOF
+printf 'generator client {\n  provider = "prisma-client-js"\n}\n\ndatasource db {\n  provider = "postgresql"\n  url      = env("DATABASE_URL")\n}\n' > "$P/apps/api/prisma/schema.prisma"
+touch "$P/apps/api/tsconfig.json"
+cat > "$P/apps/web/package.json" <<'EOF'
+{
+  "name": "web",
+  "scripts": { "dev": "next dev", "build": "next build", "lint": "next lint", "typecheck": "tsc --noEmit", "test": "vitest run", "e2e": "playwright test" },
+  "dependencies": { "next": "^15", "react": "^19", "@tanstack/react-query": "^5", "zod": "^3" },
+  "devDependencies": { "vitest": "^3", "@testing-library/react": "^16", "msw": "^2", "@playwright/test": "^1", "typescript": "^5" }
+}
+EOF
+touch "$P/apps/web/tsconfig.json"
+gi "$P"
+
 # --- empty folder (nothing recognized)
 mkdir -p "$S/empty"

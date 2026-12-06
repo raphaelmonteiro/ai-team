@@ -238,7 +238,7 @@ write_generated() { # rendered dest [html (default) | yaml]
 # .claude/skills/<name>/SKILL.md only for the projects whose stack asks for them. No agent preloads them
 # (they are not in any skills: field): project-context.md lists the installed ones and each agent reads the
 # file a task touches. STACK_SKILLS in the conf: auto (picked from the stack lines), a list of names, or none.
-STACK_SKILL_NAMES="api-contract event-contract kafka postgresql java-spring-boot testing-java security-checks"
+STACK_SKILL_NAMES="api-contract event-contract kafka postgresql java-spring-boot testing-java nestjs react-nextjs testing-typescript security-checks"
 stack_skills_auto() { # → the names the detected stack asks for
   local st out=""
   st="$(printf '%s | %s' "${BACKEND_STACK:-}" "${FRONTEND_STACK:-}" | tr '[:upper:]' '[:lower:]')"
@@ -248,6 +248,9 @@ stack_skills_auto() { # → the names the detected stack asks for
   case "$st" in *postgresql*) out="$out postgresql" ;; esac
   case "$st" in *"spring boot"*) out="$out java-spring-boot" ;; esac
   case " ${BACKEND_LANG:-} " in *" java "*|*" kotlin "*) out="$out testing-java" ;; esac
+  case "$st" in *nestjs*) out="$out nestjs" ;; esac
+  case "$st" in *react*|*next.js*) out="$out react-nextjs" ;; esac
+  case " ${BACKEND_LANG:-} ${FRONTEND_LANG:-} " in *" typescript "*|*" javascript "*) out="$out testing-typescript" ;; esac
   [[ -n "${BACKEND_FRAMEWORK:-}${FRONTEND_FRAMEWORK:-}" ]] && out="$out security-checks"
   printf '%s' "${out# }"
 }
@@ -264,6 +267,10 @@ stack_skills_select() { # sets STACK_SKILLS_ON (the list) and SKILL_<NAME>=1 for
        done ;;
   esac
   setvar STACK_SKILLS_ON "$sks"
+  # a signal for the react-nextjs template (not a skill): the stack has Next.js
+  case "$(printf '%s %s' "${BACKEND_STACK:-}" "${FRONTEND_STACK:-}" | tr '[:upper:]' '[:lower:]')" in
+    *next.js*) setvar STACK_HAS_NEXTJS 1 ;; *) setvar STACK_HAS_NEXTJS "" ;;
+  esac
   for sk in $STACK_SKILL_NAMES; do
     k="SKILL_$(printf '%s' "$sk" | tr 'a-z-' 'A-Z_')"
     case " $sks " in *" $sk "*) setvar "$k" 1 ;; *) setvar "$k" "" ;; esac

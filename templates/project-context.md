@@ -170,6 +170,15 @@ ones the task touches. A rule in the project's standards documents wins over a s
 {{#if SKILL_TESTING_JAVA}}
 - `.claude/skills/testing-java/SKILL.md`: writing, fixing or reviewing a test of the JVM code.
 {{/if}}
+{{#if SKILL_NESTJS}}
+- `.claude/skills/nestjs/SKILL.md`: a NestJS module, controller, provider, guard, pipe or entity.
+{{/if}}
+{{#if SKILL_REACT_NEXTJS}}
+- `.claude/skills/react-nextjs/SKILL.md`: a component, a page, a hook or a call to the API{{#if STACK_HAS_NEXTJS}} (Server and Client Components, Server Actions, caching){{/if}}.
+{{/if}}
+{{#if SKILL_TESTING_TYPESCRIPT}}
+- `.claude/skills/testing-typescript/SKILL.md`: writing, fixing or reviewing a test of the TypeScript or JavaScript code.
+{{/if}}
 {{#if SKILL_SECURITY_CHECKS}}
 - `.claude/skills/security-checks/SKILL.md`: authentication, authorization, outside input, secrets, personal data, uploads, a new dependency.
 {{/if}}
