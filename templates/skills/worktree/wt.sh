@@ -203,12 +203,13 @@ verify() {
     tok=1; reason=""
     case "$g" in *·*) reason="${g#*·}"; g="${g%%·*}" ;; esac
     for tier in unit integration contract e2e; do
-      st=""
-      for pair in ${g#* }; do case "$pair" in "$tier="*) st="${pair#*=}" ;; esac; done
+      st="" pairs=0
+      for pair in ${g#* }; do case "$pair" in "$tier="*) st="${pair#*=}"; pairs=$((pairs + 1)) ;; esac; done
+      [[ $pairs -le 1 ]] || { why "the tests line at $gsha says $tier more than once"; continue; }
       case "$st" in
         passed|n/a) ;;
         failed) why "the tests line at $gsha records $tier=failed" ;;
-        skipped) case "$reason" in *"$tier"*) ;; *) why "the tests line at $gsha skips $tier without a reason (after \" · \": $tier: <why it did not run>)" ;; esac ;;
+        skipped) case "$reason" in *"$tier:"*) ;; *) why "the tests line at $gsha skips $tier without a reason (after \" · \": $tier: <why it did not run>)" ;; esac ;;
         "") why "the tests line at $gsha does not say $tier (unit, integration, contract and e2e, each passed, failed, skipped or n/a)" ;;
         *) why "the tests line at $gsha has an unknown state ($tier=$st)" ;;
       esac

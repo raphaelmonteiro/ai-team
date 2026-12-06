@@ -458,6 +458,10 @@ tier "$A unit=passed contract=n/a e2e=n/a"
 t "integrate: a level left out, refused"             'refused tier "does not say integration"'
 tier "$A unit=ok integration=n/a contract=n/a e2e=n/a"
 t "integrate: an unknown state, refused"             'refused tier "unknown state (unit=ok)"'
+tier "$A unit=failed unit=passed integration=n/a contract=n/a e2e=n/a"
+t "integrate: a level stated twice, refused"         'refused tier "says unit more than once"'
+tier "$A $TL · no integration environment here"
+t "integrate: a reason that does not start with the level, refused" 'refused tier "skips integration without a reason"'
 tier "$A $TL · integration: no Docker on this machine"
 t "integrate: skipped with its reason, merges"       '"$W" integrate tier backend >/dev/null 2>&1 && [[ "$(sha "$BK" HEAD^2)" == "$A" ]]'
 "$W" close tier backend 2>/dev/null
