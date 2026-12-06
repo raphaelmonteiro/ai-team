@@ -541,6 +541,9 @@ inst --render "$P"
 t "wt.sh: an untouched older copy is updated" 'cmp -s "$REPO/templates/skills/worktree/wt.sh" "$W" && [[ -x $W ]]'
 echo '# mine' >> "$W"; inst --render "$P"
 t "wt.sh: an edited copy is kept"             'has "# mine" "$W" && has "skills/worktree/wt.sh (use --force" "$S/out"'
+# the regex of BSD (grep, sed and bash on macOS) refuses an empty alternative: "(a|)b" is written "(a)?b"
+EMPTY_ALT='(^|[^\\])\(\|[^|]|[^|\\]\|\)'
+t "scripts: no extended regex with an empty alternative" '! grep -nE "$EMPTY_ALT" "$REPO/install.sh" "$REPO"/lib/*.sh "$REPO"/scripts/*.sh "$REPO"/dashboard/*.sh "$REPO/templates/skills/worktree/wt.sh"'
 t "wt.sh: the current version is in the published list" '[[ " $(sed -nE "s/^WT_SUMS=\"(.*)\"$/\1/p" "$REPO/install.sh") " == *" $(cksum < "$REPO/templates/skills/worktree/wt.sh" | cut -d" " -f1) "* ]]'
 P="$(cd "$F/laravel-inertia" && pwd -P)"; rm -rf "$P/.claude"; inst "$P"; W="$P/.claude/skills/worktree/wt.sh"
 B="$("$W" open account backend 2>/dev/null)"
