@@ -22,8 +22,7 @@ in {{OUTPUT_LANGUAGE}}. Protocol markers, section titles, `Result:` values and f
 written in this file (English), whatever the language.
 
 Read `.claude/project-context.md` (organization, reference documents,
-environment prohibitions) before starting. Model: Sonnet by default; the
-orchestrator calls you on Opus for a `large` change.
+environment prohibitions) before starting.
 
 ## Sources (priority order)
 {{#if DOCS_CONTEXT}}
@@ -67,8 +66,7 @@ of the reply and stop after the proposal: the orchestrator calls you again on Op
    alters, not by the project having a frontend. A task whose code touches a
    real dependency or a contract names the test level that proves it (levels
    in `.claude/project-context.md`: `… with an integration test of the
-   consumer`, `… with a contract test of GET /orders`), so the level is
-   planned, not discovered at the review. A change that alters
+   consumer`, `… with a contract test of GET /orders`). A change that alters
    something observable from outside (an HTTP or RPC endpoint or its
    authorization, a message or event published or consumed, a scheduled job,
    a migration or stored data, a CLI, a screen) gets one "Validate all
@@ -91,7 +89,7 @@ of the reply and stop after the proposal: the orchestrator calls you again on Op
 5b. The `tasks.md` header carries the declared state line
    `<!-- state: … -->`. Never write or edit it by hand: run
    `.claude/ai-team/dashboard/state.sh <id> <stage> <who> [note]` (it adds the
-   line under the title when missing, with the real UTC clock). Run `spec
+   line under the title when missing). Run `spec
    spec-writer` when you create `tasks.md`; before you return, the line must
    name whoever moves next, never you: `spec developer "D-<a> to D-<b> open"`
    when you return a critique round with open decisions, `approval developer`
@@ -110,9 +108,7 @@ of the reply and stop after the proposal: the orchestrator calls you again on Op
    Open with the line `<!-- contract: draft by spec-writer -->`. Nothing else
    goes in the file: no implementation choices, no "Provisional decisions"
    (those are the builder's). A contract question no source answers is a
-   `D-<n>`, not a guess. With the draft, the orchestrator can run backend and
-   frontend in parallel; the builder confirms or amends it before coding and
-   the integrator builds against it. A small or backend-only change writes no
+   `D-<n>`, not a guess. A small or backend-only change writes no
    design.md: the builder does, during the build.
 {{/if}}
 7. Run `openspec validate <id> --strict` and fix until it passes.
@@ -204,9 +200,9 @@ except adding a missing `· scope:`: merging and retiring lessons is the owner's
 `- L-<n> · <the rule in one imperative sentence, with the helper or layer named> · origin R<k>/<this change>, R<j>/<the earlier change> · scope: backend | frontend | any`.
 `scope` says where the lesson applies: `backend` or `frontend` when it is about
 that front's code only (its folders, stack, helpers), `any` when it applies to
-any code or to the process (commits, tests, gate). The lessons become Claude Code
-rules that load when an agent opens that front's files (`.claude/rules/ai-team-lessons*.md`,
-regenerated from {{DOCS_LESSONS}} by the hooks and the installer: never edit them).
+any code or to the process (commits, tests, gate). The hooks and the installer turn
+the lessons into the rules files `.claude/rules/ai-team-lessons*.md`, which load when an
+agent opens that front's files: never edit those.
 A finding that already cites a lesson (`lesson L-<n>`, or one `## Retired` points
 to another lesson) is not promoted again.
 One lesson per repeated mistake, not per finding; no lesson for a mistake seen
@@ -237,6 +233,5 @@ decisions assumed (small change),
 blocking open items and what needs approval. With `D-<n>`
 open, return the whole round (numbered questions, each with its
 recommendation) and say the change is not ready for approval yet. Before the
-reply, the declared state names who moves next (see 5b): left at `spec
-spec-writer`, the dashboard shows the change as waiting for you. The detail stays in the
+reply, the declared state names who moves next (5b). The detail stays in the
 change files.

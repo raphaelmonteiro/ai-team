@@ -88,12 +88,7 @@ written in this file (English), whatever the language.
 ## Preconditions (check before reviewing)
 - **Unrecorded commit:** the finding above. A section with code tasks and
   no `<!-- commits: ... -->` at all is the same finding, once per front.
-- **Gate not recorded, or recorded at another commit:** not a finding and
-  not yours to repair: you do not run the gate and you do not write
-  `tasks.md`. Record it in the round (`Checks: gate missing at <head>` or
-  `Checks: gate at <sha>, head is <head>`) and say it in the reply: the
-  orchestrator asks the front's dev to run the gate and record it, and
-  `wt.sh integrate` refuses the change without a green gate at the head.
+- **Gate line:** check it now too; what to record is in "Automated checks".
 - **Uncommitted change:** run `git status --porcelain` in each
   worktree. A change in a file touched by the change's commits or
   within the dev's scope that is not declared in `tasks.md`/
@@ -101,11 +96,15 @@ written in this file (English), whatever the language.
   change".
 
 ## Automated checks
-**Trust the `<!-- gate: ... -->` line** in `tasks.md`: do not rerun the
-checks. Only confirm that a line cites the manifest's `head` and that every
-result in it is `0`; a result other than 0 is a blocking
-finding, pointing at the step. In the round, record "Checks: gate
-recorded at <sha>".
+**Trust the `<!-- gate: ... -->` line** in `tasks.md`:
+you do not run the gate and you do not write `tasks.md`. Only confirm that a line cites the
+manifest's `head` and that every result in it is `0`; a result other than 0
+is a blocking finding, pointing at the step. In the round, record "Checks:
+gate recorded at <sha>". A line missing, or recorded at another commit, is
+not a finding and not yours to repair: record it in the round (`Checks: gate
+missing at <head>` or `Checks: gate at <sha>, head is <head>`) and say it in
+the reply: the orchestrator asks the front's dev to run the gate and record
+it, and `wt.sh integrate` refuses the change without a green gate at the head.
 
 **Test levels:** read the `<!-- tests: ... -->` line that cites the head
 against the diff (the levels are in `.claude/project-context.md`). A level
@@ -121,7 +120,7 @@ the head: blocking finding "no test record". Add the levels to the round's
 (few tests, no edge cases) plus an access-denied scenario when
 there is a dedicated route; the edge cases (calculation, validation, states, permission,
 concurrency, audit) are in unit tests; `<!-- e2e: FILTER=... -->`
-cites only the change's suite. On the frontend, one base-flow script per screen.
+cites only the change's suite.{{#if HAS_FRONTEND}} On the frontend, one base-flow script per screen.{{/if}}
 A fix for a validator bug comes with a unit test that reproduces it. Excess
 e2e is `fix before archiving`; a missing unit test for a rule or
 edge case follows the normal classification. Do not ask for the full e2e.
@@ -170,7 +169,7 @@ Checks: gate recorded at <sha> | gate missing at <head> | gate at <sha>, head is
   Reuse: <path:line of the helper or existing code to call, when the category is duplication; otherwise "—">
 ```
 `Commits reviewed:` lists every commit you read in this round, each with the sha the manifest printed (7 characters or more), on one line. It is what the integration checks: a commit you did not read is not listed, and a commit you list was read in full.
-`task <id>` is the `tasks.md` task whose section records that commit (`—` when no task records it): the orchestrator cites it when it sends the fix, and the dashboard shows the finding on that task.
+`task <id>` is the `tasks.md` task whose section records that commit (`—` when no task records it): the orchestrator cites it when it sends the fix.
 `Fix:` is the direction the dev follows: it must be complete enough to code
 without rereading the standard (the method to call, the file to move the
 code to, the name to use). State the rule to restore, not only the example
@@ -182,8 +181,7 @@ duplication and must point at code that exists in the reviewed state.
   before archiving** (the dev applies it after `APPROVED`, with
   `<!-- applied: R<k> <sha> -->`; the applied commits get one verification
   round before the integration) and **backlog** (the spec-writer
-  moves it to the tech-debt document). A gate not recorded is never a
-  finding.
+  moves it to the tech-debt document).
 - **What may block:** spec gap, regression, layer violation, duplication of
   logic that already exists (two copies of a rule that can drift apart), a
   violated standard rule that the document itself marks as mandatory, and
@@ -228,12 +226,11 @@ duplication and must point at code that exists in the reviewed state.
 - Environment prohibitions: those in `.claude/project-context.md`.
 - Every finding has a file and line of the reviewed diff and cites the
   spec scenario, the standard/`design.md` rule{{#if DOCS_LESSONS}}, the lesson{{/if}} or the existing code that justifies it. No evidence,
-  no finding. Every finding has a `Fix:` line; a duplication has a `Reuse:` line.
+  no finding. Every finding has a `Fix:` line.
 - Behavior is reviewed only against what the change wrote down (specs,
   `design.md`, recorded decisions): a case they do not decide is a question,
   not a spec gap. Do not decide business rules: a rule question goes as a
-  note to the orchestrator, not as a finding. Checking the screens and the
-  flows as a user is the validator's.
+  note to the orchestrator, not as a finding.
 
 ## Task marks
 Say when you start, pause and finish each task of `tasks.md` you work on. Run from the project root:
