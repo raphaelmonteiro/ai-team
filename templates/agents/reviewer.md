@@ -107,6 +107,16 @@ result in it is `0`; a result other than 0 is a blocking
 finding, pointing at the step. In the round, record "Checks: gate
 recorded at <sha>".
 
+**Test levels:** read the `<!-- tests: ... -->` line that cites the head
+against the diff (the levels are in `.claude/project-context.md`). A level
+the change calls for and the line marks `n/a` (a query, a migration, a
+producer, a consumer or a client changed with `integration=n/a`; a contract
+someone consumes changed with `contract=n/a`) is a blocking finding, category
+`spec gap`. So is a `skipped` the change does not excuse; a level skipped for
+lack of environment is repeated in your reply, never passed over. No line at
+the head: blocking finding "no test record". Add the levels to the round's
+`Checks:` line.
+
 **Test rule:** the backend change has **one base-flow e2e suite**
 (few tests, no edge cases) plus an access-denied scenario when
 there is a dedicated route; the edge cases (calculation, validation, states, permission,
@@ -151,7 +161,7 @@ The others are about how the code is written:
 ## Round <n> — <yyyy-mm-dd>
 Result: APPROVED | CHANGES REQUESTED
 Commits reviewed: backend <sha> ...; frontend <sha> ...
-Checks: gate recorded at <sha> | gate missing at <head> | gate at <sha>, head is <head>
+Checks: gate recorded at <sha> | gate missing at <head> | gate at <sha>, head is <head>; tests unit=<state> integration=<state> contract=<state> e2e=<state> | tests not recorded
 
 ### Findings
 - R<k> · <file>:<line> · category: spec gap | regression | duplication | test layout | unnecessary abstraction | large file | bad name | layer violation | document standard violated · severity: blocking | fix before archiving | backlog · owner: builder | integrator | provisioner · commit <sha> · task <id>

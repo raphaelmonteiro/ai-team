@@ -80,6 +80,39 @@ detect "$F/pnpm-ws"
 t "workspace: apps/api and apps/web" '[[ $BACKEND_DIR == apps/api && $FRONTEND_DIR == apps/web && $OTHER_PKGS == packages/shared ]]'
 t "workspace: inherits root pnpm"    '[[ $BACKEND_PKG_MANAGER == pnpm && $FRONTEND_CMD_TYPECHECK == "pnpm typecheck" ]]'
 
+detect "$F/spring-maven"
+t "maven: java although a dependency is named kotlin" '[[ $BACKEND_LANG == java && $BACKEND_FRAMEWORK == "Spring Boot" && $BACKEND_PKG_MANAGER == maven && $HAS_FRONTEND == 0 ]]'
+t "maven: persistence, database, broker and migrations in the stack" '[[ $BACKEND_STACK == *"Spring Data JPA"*PostgreSQL*Kafka*Flyway*java* ]]'
+t "maven: Testcontainers next to JUnit" '[[ $BACKEND_TEST_RUNNER == "JUnit + Testcontainers" ]]'
+t "maven: unit and integration commands apart" '[[ $BACKEND_CMD_TEST == "./mvnw -q test" && $BACKEND_CMD_INTEGRATION == "./mvnw -q verify" && -z $BACKEND_CMD_E2E ]]'
+t "maven: lint, format, build and run" '[[ $BACKEND_CMD_LINT == "./mvnw -q checkstyle:check" && $BACKEND_CMD_FORMAT == "./mvnw -q spotless:check" && $BACKEND_CMD_BUILD == "./mvnw -q -DskipTests package" && $BACKEND_CMD_DEV == "./mvnw spring-boot:run" ]]'
+sed -e '/failsafe/d' -e '/spring-kafka/d' -e '/postgresql/d' "$F/spring-maven/pom.xml" > "$S/pom.xml"; mkdir -p "$S/mvn-plain"; mv "$S/pom.xml" "$S/mvn-plain/pom.xml"
+detect "$S/mvn-plain"
+t "maven: nothing claimed without the dependency" '[[ -z $BACKEND_CMD_INTEGRATION && $BACKEND_STACK != *Kafka* && $BACKEND_STACK != *PostgreSQL* && $BACKEND_CMD_TEST == "mvn -q test" ]]'
+
+detect "$F/gradle-kts-java"
+t "gradle kts: Java sources are java" '[[ $BACKEND_LANG == java && $BACKEND_FRAMEWORK == "Spring Boot" && $BACKEND_PKG_MANAGER == gradle ]]'
+t "gradle kts: version catalog read"  '[[ $BACKEND_STACK == *PostgreSQL*Kafka*Liquibase* ]]'
+t "gradle kts: integrationTest apart" '[[ $BACKEND_CMD_TEST == "./gradlew test" && $BACKEND_CMD_INTEGRATION == "./gradlew integrationTest" && $BACKEND_CMD_BUILD == "./gradlew build -x test -x integrationTest" ]]'
+t "gradle kts: checkstyle, spotless and bootRun" '[[ $BACKEND_CMD_LINT == "./gradlew checkstyleMain checkstyleTest" && $BACKEND_CMD_FORMAT == "./gradlew spotlessCheck" && $BACKEND_CMD_DEV == "./gradlew bootRun" ]]'
+
+detect "$F/ktor-kotlin"
+t "gradle kotlin: plugin makes it kotlin" '[[ $BACKEND_LANG == kotlin && $BACKEND_FRAMEWORK == Ktor ]]'
+t "gradle kotlin: no wrapper, ktlint and detekt" '[[ $BACKEND_CMD_TEST == "gradle test" && $BACKEND_CMD_LINT == "gradle ktlintCheck detekt" && -z $BACKEND_CMD_INTEGRATION ]]'
+
+detect "$F/gradle-multi"
+t "gradle multi: the module is the backend" '[[ $BACKEND_DIR == services/orders && $BACKEND_LANG == java && $BACKEND_STACK == *"Spring JDBC"*MySQL* ]]'
+t "gradle multi: wrapper found at the root" '[[ $BACKEND_CMD_TEST == "../../gradlew test" && $BACKEND_CMD_BUILD == "../../gradlew build -x test" ]]'
+
+detect "$F/node-tiers"
+t "node: integration is not e2e"      '[[ $BACKEND_CMD_INTEGRATION == "npm run test:integration" && $BACKEND_CMD_E2E == "npm run test:e2e" && $BACKEND_CMD_TEST == *test* ]]'
+mkdir -p "$S/node-int"; sed 's/, "test:e2e": "[^"]*"//' "$F/node-tiers/package.json" > "$S/node-int/package.json"
+detect "$S/node-int"
+t "node: only test:integration leaves e2e empty" '[[ $BACKEND_CMD_INTEGRATION == "npm run test:integration" && -z $BACKEND_CMD_E2E ]]'
+mkdir -p "$S/make-int"; cp "$F/go-api/go.mod" "$S/make-int/"; printf 'test:\n\tgo test ./...\ntest-integration:\n\tgo test -tags=integration ./...\n' > "$S/make-int/Makefile"
+detect "$S/make-int"
+t "make: test-integration is the integration command" '[[ $BACKEND_CMD_INTEGRATION == "make test-integration" && -z $BACKEND_CMD_E2E ]]'
+
 detect "$F/empty"
 t "empty: nothing detected, no error" '[[ $HAS_BACKEND == 0 && $HAS_FRONTEND == 0 && $PROJECT_NAME == empty ]]'
 
@@ -199,19 +232,24 @@ t "hand-edited file is not overwritten" 'grep -q "exists  agents/validator.md (h
 # an older conf (no version, no DOCS_LESSONS): --render migrates it first, with a copy; a second run is silent
 sed -i.old '/^AI_TEAM_CONF_VERSION=/d; /^DOCS_LESSONS=/d' "$P/.claude/ai-team.conf"; rm -f "$P/.claude/ai-team.conf.old"
 inst --render --dry-run "$P"
-t "old conf: --dry-run only announces the migration" 'grep -q "conf: v1 → v3 (dry run)" "$S/out" && ! has AI_TEAM_CONF_VERSION $P/.claude/ai-team.conf'
+t "old conf: --dry-run only announces the migration" 'grep -q "conf: v1 → v4 (dry run)" "$S/out" && ! has AI_TEAM_CONF_VERSION $P/.claude/ai-team.conf'
 inst --render "$P"
-t "old conf: --render migrates it to v3" 'grep -q "conf: v1 → v3" "$S/out" && grep -q "+ DOCS_LESSONS=" "$S/out" && has "AI_TEAM_CONF_VERSION='"'"'3'"'"'" $P/.claude/ai-team.conf && has "DOCS_LESSONS='"'"'docs/lessons.md'"'"'" $P/.claude/ai-team.conf && [[ -f $P/.claude/ai-team.conf.bak-ai-team ]]'
+t "old conf: --render migrates it to v4" 'grep -q "conf: v1 → v4" "$S/out" && grep -q "+ DOCS_LESSONS=" "$S/out" && has "AI_TEAM_CONF_VERSION='"'"'4'"'"'" $P/.claude/ai-team.conf && has "DOCS_LESSONS='"'"'docs/lessons.md'"'"'" $P/.claude/ai-team.conf && [[ -f $P/.claude/ai-team.conf.bak-ai-team ]]'
 t "old conf: the agents render with the new key" 'has "docs/lessons.md" $P/.claude/agents/builder.md'
 inst --render "$P"
 t "current conf: no migration message"   '! grep -q "conf: v" "$S/out"'
 bash "$REPO/install.sh" --check "$P" > "$S/out" 2>&1; rc=$?
-t "--check: up to date exits 0"          '[[ $rc -eq 0 ]] && grep -q "conf v3: current" "$S/out" && grep -q "up to date" "$S/out"'
+t "--check: up to date exits 0"          '[[ $rc -eq 0 ]] && grep -q "conf v4: current" "$S/out" && grep -q "up to date" "$S/out"'
 sed -i.old '/^AI_TEAM_CONF_VERSION=/d' "$P/.claude/ai-team.conf"; rm -f "$P/.claude/ai-team.conf.old"
 echo "hand edit" >> "$P/.claude/agents/validator.md"
 bash "$REPO/install.sh" --check "$P" > "$S/out" 2>&1; rc=$?
-t "--check: old conf exits 1 and names the hand-edited file" '[[ $rc -eq 1 ]] && grep -q "conf: v1, current v3" "$S/out" && grep -q "hand-edited.*agents/validator.md" "$S/out" && has "OUTPUT_LANGUAGE" $P/.claude/ai-team.conf && ! has AI_TEAM_CONF_VERSION $P/.claude/ai-team.conf'
+t "--check: old conf exits 1 and names the hand-edited file" '[[ $rc -eq 1 ]] && grep -q "conf: v1, current v4" "$S/out" && grep -q "hand-edited.*agents/validator.md" "$S/out" && has "OUTPUT_LANGUAGE" $P/.claude/ai-team.conf && ! has AI_TEAM_CONF_VERSION $P/.claude/ai-team.conf'
 inst --render "$P"
+# conf v3 → v4: the integration command the old detector wrote as e2e moves to its own key; a real e2e stays
+mkdir -p "$S/m4"; printf "AI_TEAM_CONF_VERSION='3'\nBACKEND_CMD_E2E='pnpm test:integration'\nFRONTEND_CMD_E2E='make test-e2e'\n" > "$S/m4/c.conf"
+(. "$REPO/lib/migrate.sh"; migrate_conf "$S/m4/c.conf") > "$S/out" 2>&1
+t "conf v4: integration written as e2e moves to its key" 'has "BACKEND_CMD_INTEGRATION='"'"'pnpm test:integration'"'"'" "$S/m4/c.conf" && has "BACKEND_CMD_E2E='"'"''"'"'" "$S/m4/c.conf" && has "BACKEND_CMD_E2E → BACKEND_CMD_INTEGRATION" "$S/out"'
+t "conf v4: a real e2e stays, new keys added"        'has "FRONTEND_CMD_E2E='"'"'make test-e2e'"'"'" "$S/m4/c.conf" && has "FRONTEND_CMD_INTEGRATION='"'"''"'"'" "$S/m4/c.conf" && has "STACK_SKILLS='"'"'auto'"'"'" "$S/m4/c.conf" && has "AI_TEAM_CONF_VERSION='"'"'4'"'"'" "$S/m4/c.conf"'
 t "migrate.sh and version.mjs agree on the conf version" '[[ $(sed -nE "s/^AI_TEAM_CONF_VERSION_CURRENT=([0-9]+)$/\1/p" "$REPO/lib/migrate.sh") == $(sed -nE "s/^export const CONF_VERSION = ([0-9]+);/\1/p" "$REPO/dashboard/version.mjs") ]]'
 inst --render --force "$P"
 t "--force overwrites"                 '! has "my rule" $P/.claude/agents/validator.md'
@@ -224,6 +262,34 @@ t "fastapi: skill without frontend front" '! has "Frontend" $P/.claude/skills/ga
 t "fastapi: validator by boundary, no screen" 'has "an API: real HTTP" $P/.claude/agents/validator.md && ! has "through the screen" $P/.claude/agents/validator.md && ! has "integrator" $P/.claude/agents/orchestrator.md'
 t "fastapi: no contract draft without a frontend" '! has "API contract (draft)" $P/.claude/agents/spec-writer.md && has "Without a draft, write the" $P/.claude/agents/builder.md'
 t "fastapi: no-standards warning"      'grep -q "no standards doc: create docs/standards.md" "$S/out"'
+
+# a Java service with no frontend: the team has no integrator, and the test levels are apart
+P="$F/spring-maven"; inst "$P"
+t "spring: Java backend only, no integrator" '[[ -f $P/.claude/agents/builder.md && ! -f $P/.claude/agents/integrator.md ]] && ! has "integrator" $P/.claude/agents/orchestrator.md && has "Spring Boot, Spring Data JPA, PostgreSQL, Kafka, Flyway" $P/.claude/agents/builder.md'
+t "spring: integration command in the context and the skill" 'has "run when a section closes): \`./mvnw -q verify\`" $P/.claude/project-context.md && has "Integration tests: \`./mvnw -q verify\`." $P/.claude/skills/gate-and-commit/SKILL.md'
+t "spring: the quick gate leaves the integration command out" 'has "./mvnw -q checkstyle:check; ./mvnw -q spotless:check; ./mvnw -q test; ./mvnw -q -DskipTests package" $P/.claude/skills/gate-and-commit/SKILL.md && ! grep -q "Gate:.*verify" $P/.claude/skills/gate-and-commit/SKILL.md'
+t "test levels: recorded per section, a skipped one with its reason" 'has "<!-- tests: <sha> unit=<state> integration=<state> contract=<state> e2e=<state> -->" $P/.claude/skills/gate-and-commit/SKILL.md && has "Each \`skipped\` carries its reason" $P/.claude/skills/gate-and-commit/SKILL.md && has "## Test levels" $P/.claude/project-context.md'
+t "test levels: the reviewer reads them against the diff" 'has "**Test levels:**" $P/.claude/agents/reviewer.md && has "no test record" $P/.claude/agents/reviewer.md && has "tests not recorded" $P/.claude/agents/reviewer.md'
+t "test levels: builder, spec-writer and orchestrator" 'has "Tests, by level" $P/.claude/agents/builder.md && has "names the test level that proves it" $P/.claude/agents/spec-writer.md && has "**Test levels:**" $P/.claude/agents/orchestrator.md'
+t "test levels: never against a shared or production resource" 'has "never a shared or production database" $P/.claude/skills/gate-and-commit/SKILL.md && has "never a shared or production one" $P/.claude/project-context.md'
+# stack skills: rendered only for the stack that asks for them, listed in the context, loaded by no agent
+SK="api-contract event-contract kafka postgresql java-spring-boot testing-java security-checks"
+t "spring: the seven stack skills its stack asks for" '( for d in $SK; do [[ -f $P/.claude/skills/$d/SKILL.md ]] || exit 1; done ) && grep -q "skills    api-contract event-contract kafka postgresql java-spring-boot testing-java security-checks" "$S/out"'
+t "spring: skills listed in the context, preloaded by no agent" 'has ".claude/skills/kafka/SKILL.md\`: a Kafka producer" $P/.claude/project-context.md && has "skills: gate-and-commit, worktree" $P/.claude/agents/builder.md && ! grep -lE "^skills:.*(kafka|postgresql|contract|testing-java|spring|security-checks)" $P/.claude/agents/*.md'
+t "spring: the orchestrator names the skills a task touches" 'has "**Stack skills:**" $P/.claude/agents/orchestrator.md && has "Name only what the task touches" $P/.claude/agents/orchestrator.md'
+t "spring: the Kafka skill has the Spring part and the generated marker" 'has "## Spring for Apache Kafka" $P/.claude/skills/kafka/SKILL.md && tail -1 $P/.claude/skills/kafka/SKILL.md | grep -q "ai-team:generated cksum=" && has "integration \`./mvnw -q verify\`" <(tr "\n" " " < $P/.claude/skills/testing-java/SKILL.md)'
+t "stack skills: every template has its name, a description and no slash command" '( for d in $SK; do f=$REPO/templates/skills/$d/SKILL.md; has "name: $d" $f && has "user-invocable: false" $f && grep -q "^description: ." $f || exit 1; done ) && [[ "$(sed -nE "s/^STACK_SKILL_NAMES=\"(.*)\"$/\1/p" $REPO/install.sh)" == "$SK" ]]'
+Q="$F/fastapi-single"
+t "fastapi: only the skills its stack asks for" '[[ -f $Q/.claude/skills/api-contract/SKILL.md && -f $Q/.claude/skills/postgresql/SKILL.md && -f $Q/.claude/skills/security-checks/SKILL.md && ! -e $Q/.claude/skills/kafka && ! -e $Q/.claude/skills/event-contract && ! -e $Q/.claude/skills/java-spring-boot && ! -e $Q/.claude/skills/testing-java ]] && ! has "skills/kafka" $Q/.claude/project-context.md && ! has "Spring for Apache Kafka" $Q/.claude/skills/postgresql/SKILL.md'
+printf '\nmy note\n' >> "$P/.claude/skills/postgresql/SKILL.md"
+inst --render --set STACK_SKILLS='kafka nope' "$P"
+t "STACK_SKILLS list: only the named skill, an unknown name warned" '[[ -f $P/.claude/skills/kafka/SKILL.md && ! -e $P/.claude/skills/api-contract ]] && grep -q "no stack skill named .nope." "$S/out" && grep -q "removed skills/api-contract/SKILL.md" "$S/out"'
+t "STACK_SKILLS list: a hand-edited skill is kept" 'has "my note" $P/.claude/skills/postgresql/SKILL.md && grep -q "kept    skills/postgresql/SKILL.md" "$S/out"'
+t "STACK_SKILLS list: the context lists what is selected" 'has "skills/kafka/SKILL.md" $P/.claude/project-context.md && ! has "skills/api-contract/SKILL.md" $P/.claude/project-context.md && ! has "## Spring for Apache Kafka" $P/.claude/skills/kafka/SKILL.md'
+inst --render --set STACK_SKILLS=none "$P"
+t "STACK_SKILLS=none: no stack skill and no section" '[[ ! -e $P/.claude/skills/kafka ]] && ! has "## Stack skills" $P/.claude/project-context.md && ! has "**Stack skills:**" $P/.claude/agents/orchestrator.md && has "STACK_SKILLS='"'"'none'"'"'" $P/.claude/ai-team.conf'
+inst --render --set STACK_SKILLS=auto "$P"
+t "STACK_SKILLS=auto: back to what the stack asks" '[[ -f $P/.claude/skills/kafka/SKILL.md && -f $P/.claude/skills/api-contract/SKILL.md ]] && has "my note" $P/.claude/skills/postgresql/SKILL.md'
 
 # the flow's guarantees are the same text in every layout: validation by what the change alters, one policy for
 # the gate, the forced push and the state, and no instruction the guard refuses
@@ -248,6 +314,7 @@ t "laravel: skill covers the 3 sections" 'has "\`2. Frontend\`, same package" $P
 
 P="$F/empty"; inst "$P"
 t "empty: installs with a warning"     'grep -q "no recognized package" "$S/out" && [[ -f $P/.claude/agents/orchestrator.md ]]'
+t "empty: no stack skill"                '[[ ! -e $P/.claude/skills/api-contract && ! -e $P/.claude/skills/security-checks ]] && ! has "## Stack skills" $P/.claude/project-context.md'
 
 P="$F/monorepo-nested-git"; rm -rf "$P/.claude"
 bash "$PR/install.sh" --profile example --no-skills --no-commands --no-settings "$P" > "$S/out" 2>&1
@@ -306,10 +373,12 @@ mk() { # id n [front] → the front's worktree of change <id>, with n commits (s
   for i in $(seq 1 "$2"); do echo "$1 $i" > "$D/$1-$i.txt"; gc "$D" add "$1-$i.txt"; gc "$D" commit -qm "feat: $1 $i"; done
 }
 # id, recorded shas, reviewed shas, result, gate (sha and pairs), section 3 body
-art() {
+art() { # … [section 3 body] [tests line: "<sha> level=state …", "-" for none; default: unit passed at the gate's sha]
+  local tl="${7:-${5%% *} unit=passed integration=n/a contract=n/a e2e=n/a}"
+  [[ "$tl" == - ]] && tl="" || tl="<!-- tests: $tl -->"
   mkdir -p "$CH/$1"
-  printf '# Tasks\n\n## 1. Backend (builder)\n- [x] 1.1 x\n<!-- commits: %s -->\n<!-- gate: %s -->\n\n## 3. Validation (validator)\n%s\n' \
-    "$2" "$5" "${6:-Validation waived by the developer on 2026-01-01: docs only}" > "$CH/$1/tasks.md"
+  printf '# Tasks\n\n## 1. Backend (builder)\n- [x] 1.1 x\n<!-- commits: %s -->\n<!-- gate: %s -->\n%s\n\n## 3. Validation (validator)\n%s\n' \
+    "$2" "$5" "$tl" "${6:-Validation waived by the developer on 2026-01-01: docs only}" > "$CH/$1/tasks.md"
   printf '# Review — %s\n\n## Round 1 — 2026-01-01\nCommits reviewed: backend %s\nChecks: gate recorded\nResult: %s\n' "$1" "$3" "$4" > "$CH/$1/review-report.md"
 }
 refused() { # id reason [front] → integrate fails with that reason and the work branch does not move
@@ -372,15 +441,39 @@ t "integrate: reviewed, recorded, gated and validated, merges" '[[ -n $M && "$(g
 H1="$(sha "$BK" v2)"
 t "integrate: a second call is a no-op with the merge sha" '[[ "$("$W" integrate cov backend 2>"$S/err")" == "$M" ]] && has "already integrated" "$S/err" && [[ "$(sha "$BK" v2)" == "$H1" ]]'
 "$W" close cov backend 2>/dev/null
+# the test levels of the change: declared at the head, the four of them, none failed, a skipped one with its reason
+mk tier 1; A="$(sha "$D")"; TL="unit=passed integration=skipped contract=n/a e2e=n/a"
+tier() { art tier "$A" "$A" APPROVED "$A test=0" "" "$1"; }
+tier -
+t "integrate: no tests line, refused"                'refused tier "no tests line of tasks.md cites the head"'
+tier "$(sha "$BK" v2) unit=passed integration=n/a contract=n/a e2e=n/a"
+t "integrate: tests recorded at another head, refused" 'refused tier "no tests line of tasks.md cites the head"'
+tier "$A unit=passed integration=failed contract=n/a e2e=n/a"
+t "integrate: a failed level, refused"               'refused tier "records integration=failed"'
+tier "$A $TL"
+t "integrate: a skipped level without its reason, refused" 'refused tier "skips integration without a reason"'
+tier "$A unit=passed integration=skipped contract=n/a e2e=skipped · integration: no Docker here"
+t "integrate: every skipped level needs its own reason" 'refused tier "skips e2e without a reason" && ! has "skips integration" "$S/err"'
+tier "$A unit=passed contract=n/a e2e=n/a"
+t "integrate: a level left out, refused"             'refused tier "does not say integration"'
+tier "$A unit=ok integration=n/a contract=n/a e2e=n/a"
+t "integrate: an unknown state, refused"             'refused tier "unknown state (unit=ok)"'
+tier "$A unit=failed unit=passed integration=n/a contract=n/a e2e=n/a"
+t "integrate: a level stated twice, refused"         'refused tier "says unit more than once"'
+tier "$A $TL · no integration environment here"
+t "integrate: a reason that does not start with the level, refused" 'refused tier "skips integration without a reason"'
+tier "$A $TL · integration: no Docker on this machine"
+t "integrate: skipped with its reason, merges"       '"$W" integrate tier backend >/dev/null 2>&1 && [[ "$(sha "$BK" HEAD^2)" == "$A" ]]'
+"$W" close tier backend 2>/dev/null
 # a commit after the approval, and a rewritten branch
 mk post 1; A="$(sha "$D")"; art post "$A" "$A" APPROVED "$A test=0"
 t "verify: approved change passes"                   '"$W" verify post backend >/dev/null 2>&1'
 echo more > "$D/post-2.txt"; gc "$D" add post-2.txt; gc "$D" commit -qm "fix: post later"; C="$(sha "$D")"
-t "integrate: a commit after the approval, refused"  'refused post "fix: post later is not in any \"Commits reviewed:\" line" && has "fix: post later is not recorded" "$S/err" && has "no gate line" "$S/err"'
+t "integrate: a commit after the approval, refused"  'refused post "fix: post later is not in any \"Commits reviewed:\" line" && has "fix: post later is not recorded" "$S/err" && has "no gate line" "$S/err" && has "no tests line" "$S/err"'
 t "verify: refuses with exit 1 and the reasons"      '! "$W" verify post backend > "$S/out" 2>"$S/err" && has "cannot be integrated" "$S/err" && has "commit $C fix: post later" "$S/out"'
 # the applied item gets a verification round, a record and a gate at the new head
-printf '<!-- applied: R3 %s -->\n<!-- gate: %s test=0 -->\n' "${C:0:8}" "$C" >> "$CH/post/tasks.md"
-t "integrate: an applied item still waits for its round" 'refused post "fix: post later is not in any \"Commits reviewed:\" line" && ! has "not recorded" "$S/err" && ! has "no gate line" "$S/err"'
+printf '<!-- applied: R3 %s -->\n<!-- gate: %s test=0 -->\n<!-- tests: %s unit=passed integration=n/a contract=n/a e2e=n/a -->\n' "${C:0:8}" "$C" "$C" >> "$CH/post/tasks.md"
+t "integrate: an applied item still waits for its round" 'refused post "fix: post later is not in any \"Commits reviewed:\" line" && ! has "not recorded" "$S/err" && ! has "no gate line" "$S/err" && ! has "no tests line" "$S/err"'
 printf '\n## Round 2 (verification of R3) — 2026-01-02\nCommits reviewed: backend %s\nResult: APPROVED\n' "${C:0:9}" >> "$CH/post/review-report.md"
 t "integrate: after the verification round, merges"  '"$W" integrate post backend >/dev/null 2>&1 && [[ "$(sha "$BK" HEAD^2)" == "$C" ]]'
 "$W" close post backend 2>/dev/null
@@ -399,7 +492,7 @@ t "ad-hoc: the approved head integrates"             '"$W" integrate fixx backen
 # two repositories: each one checked against its own commits
 mk duo 1; Bc="$(sha "$D")"; DB="$D"; mk duo 1 frontend; Fc="$(sha "$D")"; DF="$D"
 art duo "$Bc $Fc" "$Bc" APPROVED "$Bc test=0"
-printf '<!-- gate: %s lint=0 -->\n' "$Fc" >> "$CH/duo/tasks.md"
+printf '<!-- gate: %s lint=0 -->\n<!-- tests: %s unit=n/a integration=n/a contract=n/a e2e=n/a -->\n' "$Fc" "$Fc" >> "$CH/duo/tasks.md"
 HF="$(sha "$P/frontend" integration)"
 t "two repos: the frontend commit was not reviewed, only it is refused" '! "$W" integrate duo frontend 2>"$S/err" && has "is not in any" "$S/err" && [[ "$(sha "$P/frontend" integration)" == "$HF" ]] && "$W" verify duo backend >/dev/null 2>&1'
 printf '# Review — duo\n\n## Round 1 — 2026-01-01\nCommits reviewed: backend %s; frontend %s\nResult: APPROVED\n' "${Bc:0:7}" "${Fc:0:7}" > "$CH/duo/review-report.md"

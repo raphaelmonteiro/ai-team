@@ -83,8 +83,11 @@
 {{#unless BACKEND_GATE}}
   - (no command detected; fill in `BACKEND_CMD_*` in `.claude/ai-team.conf`)
 {{/unless}}
+{{#if BACKEND_CMD_INTEGRATION}}
+- integration tests (not part of the quick gate; run when a section closes): `{{BACKEND_CMD_INTEGRATION}}`
+{{/if}}
 {{#if BACKEND_CMD_E2E}}
-- e2e / integration (not part of the quick gate): `{{BACKEND_CMD_E2E}}`
+- e2e (not part of the quick gate): `{{BACKEND_CMD_E2E}}`
 {{/if}}
 {{#if BACKEND_CMD_DEV}}
 - Run locally: `{{BACKEND_CMD_DEV}}`
@@ -120,6 +123,9 @@
 {{#unless FRONTEND_GATE}}
   - (no command detected; fill in `FRONTEND_CMD_*` in `.claude/ai-team.conf`)
 {{/unless}}
+{{#if FRONTEND_CMD_INTEGRATION}}
+- integration tests (outside the quick gate; run when a section closes): `{{FRONTEND_CMD_INTEGRATION}}`
+{{/if}}
 {{#if FRONTEND_CMD_E2E}}
 - Browser scripts / e2e (outside the quick gate): `{{FRONTEND_CMD_E2E}}`
 {{/if}}
@@ -131,6 +137,43 @@
 {{/if}}
 
 {{/unless}}
+{{/if}}
+## Test levels
+Four levels, each proving what the others do not. A dev closes a section with the state of each one in
+`tasks.md` (`<!-- tests: <sha> unit=… integration=… contract=… e2e=… -->`): `passed`, `failed`, `skipped`
+(with the reason) or `n/a` (the change has nothing at that level). A level that did not run is never `passed`.
+- **unit**: rules, calculation, validation, states, permission, mapping; no network, database or broker. Every rule and edge case of the change. Part of the quick gate.
+- **integration**: the code against the real dependency (database, broker, cache, HTTP client of another service), on an isolated instance (a container or a test instance), never a shared or production one. Due when the change touches a query, a migration, a transaction, a producer, a consumer, serialization or a client.
+- **contract**: what one side promises the other (an HTTP request and response, an event's schema), checked against the recorded contract on the side that changed. Due when the change alters something another service or the frontend consumes.
+- **e2e**: the base flow through the system's boundary; few tests, no edge cases. Due when the change adds or alters a flow a user or a client goes through.
+
+{{#if STACK_SKILLS_ON}}
+## Stack skills (read on demand)
+Rules of this project's stack, one file each. **No agent has them loaded.** Before a task that touches the
+subject (to write it, review it or validate it), read the file; the orchestrator names in the delegation the
+ones the task touches. A rule in the project's standards documents wins over a skill.
+{{#if SKILL_API_CONTRACT}}
+- `.claude/skills/api-contract/SKILL.md`: an HTTP endpoint added or altered (payload, status, error, authorization).
+{{/if}}
+{{#if SKILL_EVENT_CONTRACT}}
+- `.claude/skills/event-contract/SKILL.md`: a message or event published or consumed, or its schema.
+{{/if}}
+{{#if SKILL_KAFKA}}
+- `.claude/skills/kafka/SKILL.md`: a Kafka producer, consumer, topic or their configuration.
+{{/if}}
+{{#if SKILL_POSTGRESQL}}
+- `.claude/skills/postgresql/SKILL.md`: a migration, a table, an index, a query or a transaction.
+{{/if}}
+{{#if SKILL_JAVA_SPRING_BOOT}}
+- `.claude/skills/java-spring-boot/SKILL.md`: controllers, services, repositories, entities, configuration.
+{{/if}}
+{{#if SKILL_TESTING_JAVA}}
+- `.claude/skills/testing-java/SKILL.md`: writing, fixing or reviewing a test of the JVM code.
+{{/if}}
+{{#if SKILL_SECURITY_CHECKS}}
+- `.claude/skills/security-checks/SKILL.md`: authentication, authorization, outside input, secrets, personal data, uploads, a new dependency.
+{{/if}}
+
 {{/if}}
 ## Reference documents (reading order)
 {{#if DOCS_CONTEXT}}

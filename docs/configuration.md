@@ -37,6 +37,9 @@ Or edit the file by hand and run the same command without `--set`. The keys you 
 | `*_PROTECTED_BRANCH` | A branch the agents never commit to. |
 | `GIT_NO_PUSH` | `1`: the agents integrate locally and you push. |
 | `*_CMD_LINT`, `*_CMD_TEST`, `*_CMD_BUILD` | The gate: what has to pass before code is integrated. |
+| `*_CMD_INTEGRATION` | The integration tests (a real database or broker, in a container). Outside the quick gate; run when a section closes. Empty when the project has no separate command. |
+| `*_CMD_E2E` | The end-to-end suite or browser scripts. Outside the quick gate. |
+| `STACK_SKILLS` | Which [stack skills](#stack-skills) are installed: `auto` (picked from the stack, the default), a list of names, or `none`. |
 | `DOCS_STANDARDS` | The standards document the reviewer checks against. |
 | `BUDGET_SMALL_USD`, `BUDGET_LARGE_USD` | An optional budget per change, shown in the dashboard. |
 
@@ -62,7 +65,7 @@ A generated file you never edited is updated on its own. One you edited is kept,
 ├── ai-team.conf           what the installer detected, plus your fixes
 ├── project-context.md     the project sheet every agent reads first
 ├── agents/                the team, one Markdown file per agent
-├── skills/                /team, /onboarding, /dream, /grill-me and the agents' protocols
+├── skills/                /team, /onboarding, /dream, /grill-me, the agents' protocols and the stack skills
 ├── commands/opsx/         the OpenSpec commands
 ├── settings.json          the hooks for the dashboard and /team
 └── ai-team/dashboard/     the dashboard
@@ -103,6 +106,30 @@ Pass them after `bash -s --`, or straight to `./install.sh [options] [project]` 
 | `--max-workers N\|auto\|no` | How many Jest/Vitest workers the gate starts on this machine. Default: computed from its memory. |
 | `--ref REF` | Branch or tag of ai-team to install from. Default `main`. |
 
+## Stack skills
+
+Rules of a stack, one file each, in `.claude/skills/<name>/SKILL.md`. They are installed only when the project's stack asks for them, and no agent has them loaded: `project-context.md` lists the installed ones with when to read each, the orchestrator names in a delegation the ones the task touches, and the agent reads the file. A task that does not touch Kafka never pays for the Kafka rules.
+
+| Skill | Installed when the stack has | Read before |
+|---|---|---|
+| `api-contract` | a backend framework | adding or altering an HTTP endpoint |
+| `event-contract` | Kafka or RabbitMQ | publishing or consuming a message, or changing its schema |
+| `kafka` | Kafka | touching a producer, a consumer, a topic or their configuration |
+| `postgresql` | PostgreSQL | a migration, a table, an index, a query or a transaction |
+| `java-spring-boot` | Spring Boot | controllers, services, repositories, entities, configuration |
+| `testing-java` | Java or Kotlin | writing, fixing or reviewing a test |
+| `security-checks` | any framework | authentication, authorization, outside input, secrets, personal data, a new dependency |
+
+The choice reads `BACKEND_STACK` and `FRONTEND_STACK`, so fixing the stack line fixes the choice. To decide by hand:
+
+```bash
+./install.sh --render --set STACK_SKILLS='kafka postgresql' .   # exactly these
+./install.sh --render --set STACK_SKILLS=none .                 # none
+./install.sh --render --set STACK_SKILLS=auto .                 # back to the stack
+```
+
+A skill you edited is kept, like an agent. A generated one that is no longer chosen is removed. A rule in your standards documents wins over a skill.
+
 ## Supported stacks
 
 | Area | Detected |
@@ -111,8 +138,9 @@ Pass them after `bash -s --`, or straight to `./install.sh [options] [project]` 
 | Node | NestJS, Express, Fastify, Hono, Koa, Adonis; React, Vue, Angular, Svelte, Solid; Next, Nuxt, Remix, SvelteKit, Astro, TanStack Start; Prisma, TypeORM, Drizzle, Mongoose, Sequelize, MikroORM; Jest, Vitest, Mocha, Playwright, Cypress; pnpm/yarn/bun/npm/deno |
 | PHP | Laravel, Symfony, Slim, CakePHP, CodeIgniter; PHPUnit, Pest, Pint, php-cs-fixer, PHPStan/Larastan, Psalm |
 | Python | FastAPI, Django, Flask, Litestar; SQLAlchemy, SQLModel, Tortoise; pytest, ruff, black, flake8, mypy, pyright; uv/poetry/pipenv/pdm/pip |
-| Go, Rust, Ruby, JVM, .NET, Elixir | Gin/Echo/Fiber/Chi, Axum/Actix/Rocket, Rails/Sinatra, Spring Boot/Quarkus/Ktor, ASP.NET, Phoenix, with each ecosystem's standard commands |
-| Commands | `package.json`/`composer.json` scripts, Makefile targets (these win), tools in the dependencies |
+| JVM | Maven and Gradle (Groovy or Kotlin DSL, version catalog), read as text and never run: Spring Boot/Quarkus/Micronaut/Ktor, the persistence library, the database, Kafka/RabbitMQ, Flyway/Liquibase, Testcontainers; unit and integration tests, lint, format, build and run through the nearest wrapper |
+| Go, Rust, Ruby, .NET, Elixir | Gin/Echo/Fiber/Chi, Axum/Actix/Rocket, Rails/Sinatra, ASP.NET, Phoenix, with each ecosystem's standard commands |
+| Commands | `package.json`/`composer.json` scripts, Makefile targets (these win), tools in the dependencies; a `test:integration` script or `test-integration` target is the integration command, apart from e2e |
 | Git | current and default branch of each repository |
 | Docs | `CLAUDE.md`/`AGENTS.md`, `*standards*`/`*padroes*`/`CONTRIBUTING`, `*environment*`/`*ambiente*`/`*setup*`, `*architecture*`/`*arquitetura*`/`adr*` |
 | Infra | docker-compose, Dockerfiles, Makefile, CI (GitHub Actions, GitLab, Bitbucket, CircleCI, Jenkins, pre-commit, husky) |

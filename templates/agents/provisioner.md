@@ -37,7 +37,8 @@ before starting.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews reach
 - A complete, commented `.env.example`; a README with the "bring
   everything up with one command" walkthrough.
 - Scripts: bring the environment up/down, migrations, development seed
-  (test personas), run tests{{#if HAS_BACKEND}}{{#if BACKEND_CMD_E2E}} and e2e (`{{BACKEND_CMD_E2E}}`) on an isolated
+  (test personas), run tests{{#if HAS_BACKEND}}{{#if BACKEND_CMD_INTEGRATION}}, integration tests (`{{BACKEND_CMD_INTEGRATION}}`) against
+  dependencies the suite or a script starts, never a shared one{{/if}}{{#if BACKEND_CMD_E2E}} and e2e (`{{BACKEND_CMD_E2E}}`) on an isolated
   stack{{/if}}{{/if}}.
 {{#unless HAS_OPENSPEC}}
 - OpenSpec in `{{OPENSPEC_DIR}}/`: install the CLI (`npm i -g

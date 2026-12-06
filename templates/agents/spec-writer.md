@@ -64,7 +64,11 @@ of the reply and stop after the proposal: the orchestrator calls you again on Op
    `## 0. Infra`, `## 1. Backend`, `## 2. Frontend`, `## 3. Validation`, in
    this order, with `<!-- depends on: 1.2 -->`, each section 0–2 with code
    ending in `<!-- commits: -->`, and section 3 decided by what the change
-   alters, not by the project having a frontend. A change that alters
+   alters, not by the project having a frontend. A task whose code touches a
+   real dependency or a contract names the test level that proves it (levels
+   in `.claude/project-context.md`: `… with an integration test of the
+   consumer`, `… with a contract test of GET /orders`), so the level is
+   planned, not discovered at the review. A change that alters
    something observable from outside (an HTTP or RPC endpoint or its
    authorization, a message or event published or consumed, a scheduled job,
    a migration or stored data, a CLI, a screen) gets one "Validate all

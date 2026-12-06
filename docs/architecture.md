@@ -74,7 +74,7 @@ Why: Claude Code protects the whole `.claude/` folder (every Write/Edit asks, an
 ## Folders
 
 - `install.sh`: orchestrates the flow.
-- `lib/detect.sh`: detector (manifests, Makefile, compose, git, docs, CI).
+- `lib/detect.sh`: detector (manifests, Makefile, compose, git, docs, CI). A JVM build is read as text (`jvm_build_text`: `pom.xml`, the Gradle build files and the version catalog they use); nothing is compiled or run.
 - `lib/render.sh`: template engine.
 - `lib/workers.sh`: the machine's test workers and the test command that reads them.
 - `templates/`: agents and skills (with `{{...}}`) and copied files.
@@ -107,6 +107,9 @@ In a project using the `generic` profile the agents are rendered: the change goe
 ## Preservation model
 
 - **Generated files** carry a cksum marker (an HTML comment in Markdown, a `#` comment in `config.yaml`). An untouched one is updated; an edited one only with `--force` (`gen_untouched`, `write_generated`).
+- **Stack skills** (`STACK_SKILL_NAMES` in `install.sh`) are rendered with the same marker, only the ones `STACK_SKILLS` selects (`auto` reads the stack lines).
+  - A generated one that is no longer selected is removed; an edited one is kept.
+  - They are in no agent's `skills:` field: the context lists them and the agents read them by path, so their cost is paid per task.
 - **The `/team`, `/onboarding` and `/dream` skills** are copied as they are (`install_copied_skill`), not rendered, because a profile without the detector has no conf.
   - So they carry no `{{...}}` (a test checks) and read what they need, such as `OUTPUT_LANGUAGE`, from the conf at run time.
   - They get the same marker, so an untouched copy follows the source and an edited one is kept.

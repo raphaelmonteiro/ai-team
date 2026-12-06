@@ -57,7 +57,9 @@ dev to integrate their front:
    verify <id> <front>` runs it alone and changes nothing): every commit of
    `<working branch>..change/<id>` is recorded in `tasks.md` and listed in a
    `Commits reviewed:` line of `review-report.md`; the last review round is
-   `APPROVED`; a gate line cites the head with every result `0`; when section
+   `APPROVED`; a gate line cites the head with every result `0`; a tests line
+   cites the head with the four levels, none `failed` and each `skipped` with
+   its reason; when section
    3 has tasks, the validation is `APPROVED` at that head; the worktree has
    nothing uncommitted. An ad-hoc task has no artifacts: `wt.sh integrate
    <slug> <front> --approved <sha>`, with the head the reviewer approved.

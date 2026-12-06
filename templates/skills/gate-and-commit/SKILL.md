@@ -16,14 +16,16 @@ go to `change/<id>`, in the change's worktree.
 {{#if HAS_BACKEND}}
 - **Backend** (sections `0. Infra`{{#if SAME_DIR}}{{#if HAS_FRONTEND}}, `1. Backend` and `2. Frontend`, same package{{else}} and `1. Backend`{{/if}}{{else}} and `1. Backend`{{/if}}): `{{BACKEND_DIR}}/`, working
   branch `{{BACKEND_BRANCH}}`{{#if BACKEND_PROTECTED_BRANCH}}, protected `{{BACKEND_PROTECTED_BRANCH}}`{{/if}}.
-  Gate: {{#if BACKEND_GATE}}`{{BACKEND_GATE}}`{{else}}no command detected (see below){{/if}}.{{#if BACKEND_CMD_E2E}}
+  Gate: {{#if BACKEND_GATE}}`{{BACKEND_GATE}}`{{else}}no command detected (see below){{/if}}.{{#if BACKEND_CMD_INTEGRATION}}
+  Integration tests: `{{BACKEND_CMD_INTEGRATION}}`.{{/if}}{{#if BACKEND_CMD_E2E}}
   E2E: `{{BACKEND_CMD_E2E}}`.{{/if}}
 {{/if}}
 {{#if HAS_FRONTEND}}
 {{#unless SAME_DIR}}
 - **Frontend** (section `2. Frontend`): `{{FRONTEND_DIR}}/`, working
   branch `{{FRONTEND_BRANCH}}`{{#if FRONTEND_PROTECTED_BRANCH}}, protected `{{FRONTEND_PROTECTED_BRANCH}}`{{/if}}.
-  Gate: {{#if FRONTEND_GATE}}`{{FRONTEND_GATE}}`{{else}}no command detected (see below){{/if}}.{{#if FRONTEND_CMD_E2E}}
+  Gate: {{#if FRONTEND_GATE}}`{{FRONTEND_GATE}}`{{else}}no command detected (see below){{/if}}.{{#if FRONTEND_CMD_INTEGRATION}}
+  Integration tests: `{{FRONTEND_CMD_INTEGRATION}}`.{{/if}}{{#if FRONTEND_CMD_E2E}}
   E2E (scripts): `{{FRONTEND_CMD_E2E}}`.{{/if}}
 {{/unless}}
 {{/if}}
@@ -39,6 +41,11 @@ in `design.md` and in `.claude/ai-team.conf`.
 - E2E only filtered by the change's suite or scripts, never the full one
   during development, on your own stack and never in parallel with the
   gate.
+- Integration tests run against an isolated dependency (a container or a
+  test instance the suite starts), never a shared or production database,
+  broker or account. No way to start one on this machine: the level is
+  `skipped`, with that reason; never point the suite at a real resource to
+  make it run.
 - Red check: the task stays `[ ]` and you report the failure. Do not
   turn off a rule, do not use `eslint-disable`/`noqa`/`@ts-ignore`, do not
   add `ignore` or relax a limit without recording the exception, with a
@@ -76,12 +83,13 @@ report the message to the orchestrator.
 writing the whole file again.
 
 ## Closing the section
-Run the quick gate and the change's filtered e2e and write at the end of your
-`tasks.md` section:
+Run the quick gate, the integration tests the change calls for and the
+change's filtered e2e, and write at the end of your `tasks.md` section:
 
 ```
 <!-- commits: <sha> <sha> -->
 <!-- gate: <sha> <command>=0 <command>=0 ... -->
+<!-- tests: <sha> unit=<state> integration=<state> contract=<state> e2e=<state> -->
 <!-- e2e: FILTER=<the change's suite or scripts> -->
 ```
 
@@ -93,6 +101,18 @@ item, a merge of the working branch) run the gate and write the line again.
 A command that did not run is not recorded as `0`: leave it out and say why
 in the reply.
 No e2e in the section: omit the `e2e` line.
+
+In `tests`, the four levels of `.claude/project-context.md` ("Test levels"),
+each with one state, at the same head as the gate: `passed` (it ran on this
+head and every test passed), `failed`, `skipped` (the change calls for the
+level and it did not run) or `n/a` (the change has nothing at that level).
+Each `skipped` carries its reason on the same line, after ` · `, starting
+with the level's name:
+`<!-- tests: <sha> unit=passed integration=skipped contract=n/a e2e=n/a · integration: no Docker on this machine -->`.
+Never write `passed` for a level that did not run, and never `n/a` to avoid a
+level the change touches: the reviewer reads the line against the diff. The
+integration refuses a change without this line at the head, with a level
+`failed`, or with a `skipped` that has no reason.
 
 ## Push
 {{#if GIT_NO_PUSH}}
@@ -145,6 +165,7 @@ The working branch only gets a push at integration (skill `worktree`).
 
 ## Ad-hoc task
 No change and no `tasks.md`: everything above applies, except the markers. Return
-in the reply the shas and the gate line (`<sha> lint=0 test=0 ...`). The
+in the reply the shas, the gate line (`<sha> lint=0 test=0 ...`) and the
+state of the four test levels. The
 integration takes the head the reviewer approved: `wt.sh integrate <slug>
 <front> --approved <sha>`; a commit after the review needs a new review.

@@ -234,6 +234,50 @@ write_generated() { # rendered dest [html (default) | yaml]
   copy_file "$s" "$d"
 }
 
+# Stack skills: rules of a stack (contracts, broker, database, framework, tests, security), rendered into
+# .claude/skills/<name>/SKILL.md only for the projects whose stack asks for them. No agent preloads them
+# (they are not in any skills: field): project-context.md lists the installed ones and each agent reads the
+# file a task touches. STACK_SKILLS in the conf: auto (picked from the stack lines), a list of names, or none.
+STACK_SKILL_NAMES="api-contract event-contract kafka postgresql java-spring-boot testing-java security-checks"
+stack_skills_auto() { # → the names the detected stack asks for
+  local st out=""
+  st="$(printf '%s | %s' "${BACKEND_STACK:-}" "${FRONTEND_STACK:-}" | tr '[:upper:]' '[:lower:]')"
+  [[ "${HAS_BACKEND:-0}" == 1 && -n "${BACKEND_FRAMEWORK:-}" ]] && out="$out api-contract"
+  case "$st" in *kafka*|*rabbitmq*) out="$out event-contract" ;; esac
+  case "$st" in *kafka*) out="$out kafka" ;; esac
+  case "$st" in *postgresql*) out="$out postgresql" ;; esac
+  case "$st" in *"spring boot"*) out="$out java-spring-boot" ;; esac
+  case " ${BACKEND_LANG:-} " in *" java "*|*" kotlin "*) out="$out testing-java" ;; esac
+  [[ -n "${BACKEND_FRAMEWORK:-}${FRONTEND_FRAMEWORK:-}" ]] && out="$out security-checks"
+  printf '%s' "${out# }"
+}
+stack_skills_select() { # sets STACK_SKILLS_ON (the list) and SKILL_<NAME>=1 for each chosen skill, for the templates
+  local sks="" sk k
+  case "${STACK_SKILLS:-auto}" in
+    auto) sks="$(stack_skills_auto)" ;;
+    none) ;;
+    *) for sk in $STACK_SKILLS; do
+         case " $STACK_SKILL_NAMES " in
+           *" $sk "*) sks="${sks:+$sks }$sk" ;;
+           *) warn "STACK_SKILLS: no stack skill named '$sk' (there are: $STACK_SKILL_NAMES)" ;;
+         esac
+       done ;;
+  esac
+  setvar STACK_SKILLS_ON "$sks"
+  for sk in $STACK_SKILL_NAMES; do
+    k="SKILL_$(printf '%s' "$sk" | tr 'a-z-' 'A-Z_')"
+    case " $sks " in *" $sk "*) setvar "$k" 1 ;; *) setvar "$k" "" ;; esac
+  done
+}
+remove_stale_skill() { # a stack skill no longer chosen: the generated file goes, a hand-edited one stays
+  local f="$1"
+  [[ -f "$f" ]] || return 0
+  if ! gen_untouched "$f"; then warn "kept    $(rel "$f") (hand-edited; STACK_SKILLS no longer selects it)"; return 0; fi
+  if [[ $DRY -eq 1 ]]; then echo "  - $(rel "$f")"; return 0; fi
+  rm -f "$f"; rmdir "$(dirname "$f")" 2>/dev/null || true
+  ok "removed $(rel "$f") (no longer selected)"
+}
+
 # /team, /onboarding and /dream are copied as they are (not rendered) but carry the generated marker, so an untouched copy
 # follows the source and an edited one is kept. A copy from before the marker counts as untouched when it matches
 # one of the versions ai-team published (cksum of each; append the new one whenever the skill changes: a test checks)
@@ -253,7 +297,7 @@ install_copied_skill() { # team | onboarding | dream
 
 # wt.sh is copied as it is (a marker would break bash): an untouched copy follows the source, like the skills above, and
 # an edited one is kept. cksum of each published version; append the new one whenever it changes (a test checks)
-WT_SUMS="1449288390 3020975498 3253732371 1850125062 728392449 2874326514 178797841 2367094835"
+WT_SUMS="1449288390 3020975498 3253732371 1850125062 728392449 2874326514 3338432580 178797841 3919829813 2810517309 2367094835 540682783"
 wt_published() { [[ " $WT_SUMS " == *" $(cksum < "$1" | cut -d' ' -f1) "* ]]; }
 install_wt() {
   local s="$SRC/templates/skills/worktree/wt.sh" d="$DEST/skills/worktree/wt.sh"
@@ -444,6 +488,8 @@ install_generic() {
   setvar OPENSPEC_DIR "$OS_REL"
   setvar OPENSPEC_IN_AITEAM "$([[ "$OS_HOME" == .ai-team ]] && echo 1 || echo 0)"
   setvar TEAM_AGENTS_CSV "${team// /, }"
+  case " $CONF_KEYS " in *" STACK_SKILLS "*) ;; *) setvar STACK_SKILLS auto; CONF_KEYS="$CONF_KEYS STACK_SKILLS"; CONF_CHANGED=1 ;; esac
+  stack_skills_select
 
   # --- 3d. summary -----------------------------------------------------------
   echo
@@ -455,6 +501,7 @@ install_generic() {
   echo "    docs      ${DOCS_CONTEXT:-}${DOCS_STANDARDS:+ $DOCS_STANDARDS}${BACKEND_DOCS_STANDARDS:+ $BACKEND_DIR/$BACKEND_DOCS_STANDARDS}${DOCS_ENV:+ $DOCS_ENV}${DOCS_ARCH:+ $DOCS_ARCH}"
   echo "    openspec  $([[ "${HAS_OPENSPEC:-0}" == 1 ]] && echo "$OS_REL/ present" || echo 'not initialized')"
   echo "    language  ${OUTPUT_LANGUAGE}"
+  [[ -n "${STACK_SKILLS_ON:-}" ]] && echo "    skills    ${STACK_SKILLS_ON}"
   [[ -n "${HUB_TEAM:-}" ]] && echo "    hub       team ${HUB_TEAM} ($(hub_file))"
   [[ "${HAS_BACKEND:-0}" != "1" && "${HAS_FRONTEND:-0}" != "1" ]] && warn "no recognized package; agents come out without stack/commands (fill in the conf)"
   echo
@@ -512,12 +559,11 @@ install_generic() {
   fi
 
   # --- 3h. agent skills (rendered; loaded through the agent's skills: field) ---
-  local committers=0
+  local committers=0 sk
   for name in provisioner builder integrator; do
     case " $team " in *" $name "*) wanted_agent "$name" && committers=1 ;; esac
   done
   if [[ $committers -eq 1 ]]; then
-    local sk
     for sk in gate-and-commit worktree; do
       log "skill $sk"
       bash "$SRC/lib/render.sh" "$SRC/templates/skills/$sk/SKILL.md" > "$WORK/$sk.md" || die "failed to render $sk"
@@ -526,6 +572,17 @@ install_generic() {
     # the script skips the render (the generated marker would break bash); it reads the conf at run time
     install_wt
   fi
+
+  # --- 3i. stack skills (rendered; read on demand, never preloaded) ------------
+  [[ -n "${STACK_SKILLS_ON:-}" ]] && log "stack skills: $STACK_SKILLS_ON"
+  for sk in $STACK_SKILL_NAMES; do
+    case " ${STACK_SKILLS_ON:-} " in
+      *" $sk "*)
+        bash "$SRC/lib/render.sh" "$SRC/templates/skills/$sk/SKILL.md" > "$WORK/$sk.md" || die "failed to render $sk"
+        write_generated "$WORK/$sk.md" "$DEST/skills/$sk/SKILL.md" ;;
+      *) remove_stale_skill "$DEST/skills/$sk/SKILL.md" ;;
+    esac
+  done
 }
 
 install_profile() { # profile with ready-made files, copied without rendering
