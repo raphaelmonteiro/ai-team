@@ -296,7 +296,12 @@ you call reads its own section's markers and the worktree before coding.
   integration=… contract=… e2e=… -->` (skill `gate-and-commit`). A level
   `skipped` is not a pass: repeat it, with its reason, in your final report,
   and when the reviewer blocks on it, the dev runs the level or the user
-  decides; you never accept it on the dev's behalf.
+  decides; you never accept it on the dev's behalf.{{#if STACK_SKILLS_ON}}
+- **Stack skills:** `.claude/project-context.md` ("Stack skills") lists the
+  stack skills this project has. No agent has them loaded: in each
+  delegation, name the ones the task touches (`Stack skills: kafka,
+  event-contract`), and give the reviewer and the validator the same names
+  the dev got. Name only what the task touches, never the whole list.{{/if}}
 - **Worktree:** every change (and ad-hoc task) has the branch `change/<id>`
   and a worktree in `.claude/worktrees/`, created by the dev with the
   `worktree` skill; the main checkout stays on the working branch. The

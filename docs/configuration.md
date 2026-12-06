@@ -105,6 +105,9 @@ curl -fsSL .../install.sh | bash -s -- --render --set OUTPUT_LANGUAGE=pt-BR
 | `*_PROTECTED_BRANCH` | A branch that takes no commits. |
 | `GIT_NO_PUSH` | `1`: the agents integrate on the local working branch and you push. |
 | `*_CMD_LINT`, `*_CMD_TEST`, `*_CMD_BUILD` | The gate of each front: what has to pass before code is integrated. |
+| `*_CMD_INTEGRATION` | The integration tests of each front (real database or broker, in a container). Outside the quick gate; run when a section closes. Empty when the project has no separate command. |
+| `*_CMD_E2E` | The end-to-end suite or browser scripts. Outside the quick gate. |
+| `STACK_SKILLS` | Which [stack skills](#stack-skills) are installed: `auto` (picked from the stack lines, the default), a list of names, or `none`. |
 | `DOCS_STANDARDS` | The standards document the reviewer uses as its yardstick. |
 | `DOCS_LESSONS` | The lessons file. Default: `.ai-team/docs/lessons.md`. |
 | `BUDGET_SMALL_USD`, `BUDGET_LARGE_USD` | An optional budget per change size, shown in the dashboard. |
@@ -140,7 +143,7 @@ The detector gets the stack, the commands and the branches right in most project
 ├── ai-team.conf           what the detector found, plus your adjustments
 ├── project-context.md     the project sheet every agent reads first
 ├── agents/                the team, one Markdown file per agent
-├── skills/                /team, /onboarding, /dream, /grill-me and the protocols the agents load
+├── skills/                /team, /onboarding, /dream, /grill-me, the protocols the agents load and the stack skills
 ├── commands/opsx/         the OpenSpec commands
 ├── settings.json          the hooks of the dashboard and of /team
 └── ai-team/dashboard/     the dashboard and the hooks
@@ -260,6 +263,30 @@ Two optional Claude Code settings. The installer asks about each one once; `--ye
 - **Status line** (`--statusline project|global|no`): a line under the prompt with the project, the branch (and whether it is a worktree), model and effort, context used and the minutes left on the prompt cache, e.g. `myapp · ⎇ feat/login (worktree) · Opus 5.5 medium · ctx 34% · cache 42m`. `project` writes it to `.claude/settings.json` (everyone who works on the project; it wins over a personal one there), `global` to your `~/.claude/settings.json` with the script in `~/.config/ai-team/`. A `statusLine` already in the target file is kept. Script: `dashboard/statusline.sh` (jq, or node).
 - **Code Mode** (`--code-mode global|no`): Claude Code's experimental mode where Claude writes JavaScript that makes several tool calls in one step (each still goes through permissions and hooks). Claude Code ignores `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` in project settings, so it only goes in `~/.claude/settings.json` and applies to all your projects; `0` there turns it off and the installer does not ask again.
 
+## Stack skills
+
+Rules of a stack, one file each, in `.claude/skills/<name>/SKILL.md`. They are installed only when the project's stack asks for them, and no agent has them loaded: `project-context.md` lists the installed ones with when to read each, the orchestrator names in a delegation the ones the task touches, and the agent reads the file. A task that does not touch Kafka never pays for the Kafka rules.
+
+| Skill | Installed when the stack has | Read before |
+|---|---|---|
+| `api-contract` | a backend framework | adding or altering an HTTP endpoint |
+| `event-contract` | Kafka or RabbitMQ | publishing or consuming a message, or changing its schema |
+| `kafka` | Kafka | touching a producer, a consumer, a topic or their configuration |
+| `postgresql` | PostgreSQL | a migration, a table, an index, a query or a transaction |
+| `java-spring-boot` | Spring Boot | controllers, services, repositories, entities, configuration |
+| `testing-java` | Java or Kotlin | writing, fixing or reviewing a test |
+| `security-checks` | any framework | authentication, authorization, outside input, secrets, personal data, a new dependency |
+
+The choice reads `BACKEND_STACK` and `FRONTEND_STACK`, so fixing the stack line fixes the choice. To decide by hand:
+
+```bash
+./install.sh --render --set STACK_SKILLS='kafka postgresql' .   # exactly these
+./install.sh --render --set STACK_SKILLS=none .                 # none
+./install.sh --render --set STACK_SKILLS=auto .                 # back to the stack
+```
+
+A skill you edited is kept, like an agent. A generated one that is no longer chosen is removed. A rule in your standards documents wins over a skill.
+
 ## Supported stacks
 
 | Area | Sources |
@@ -268,8 +295,9 @@ Two optional Claude Code settings. The installer asks about each one once; `--ye
 | Node | NestJS, Express, Fastify, Hono, Koa, Adonis; React, Vue, Angular, Svelte, Solid; Next, Nuxt, Remix, SvelteKit, Astro, TanStack Start; Prisma, TypeORM, Drizzle, Mongoose, Sequelize, MikroORM; Jest, Vitest, Mocha, Playwright, Cypress; pnpm/yarn/bun/npm/deno |
 | PHP | Laravel, Symfony, Slim, CakePHP, CodeIgniter; PHPUnit, Pest, Pint, php-cs-fixer, PHPStan/Larastan, Psalm |
 | Python | FastAPI, Django, Flask, Litestar; SQLAlchemy, SQLModel, Tortoise; pytest, ruff, black, flake8, mypy, pyright; uv/poetry/pipenv/pdm/pip |
-| Go, Rust, Ruby, JVM, .NET, Elixir | Gin/Echo/Fiber/Chi, Axum/Actix/Rocket, Rails/Sinatra, Spring Boot/Quarkus/Ktor, ASP.NET, Phoenix, with each ecosystem's standard commands |
-| Commands | `package.json`/`composer.json` scripts, Makefile targets (take priority), tools declared in the dependencies |
+| JVM | Maven and Gradle (Groovy or Kotlin DSL, version catalog), read as text and never run. Java or Kotlin by the Kotlin plugin or the sources. Spring Boot, Quarkus, Micronaut, Ktor; Spring Data JPA, Hibernate, jOOQ, MyBatis, JDBC, R2DBC; PostgreSQL, MySQL, MariaDB, MongoDB, H2, Redis; Kafka, RabbitMQ; Flyway, Liquibase; JUnit, Testcontainers. Commands: unit tests, integration tests (Failsafe `verify`, Gradle `integrationTest`), Checkstyle, Spotless, ktlint, detekt, build, run; the wrapper of the package or the nearest one above it |
+| Go, Rust, Ruby, .NET, Elixir | Gin/Echo/Fiber/Chi, Axum/Actix/Rocket, Rails/Sinatra, ASP.NET, Phoenix, with each ecosystem's standard commands |
+| Commands | `package.json`/`composer.json` scripts, Makefile targets (take priority), tools declared in the dependencies. Integration tests apart from e2e: a `test:integration` script or a `test-integration` target is `*_CMD_INTEGRATION` |
 | Git | current and default branch per repository; protected branch = the default one when work happens on another |
 | Docs | `CLAUDE.md`/`AGENTS.md` (context), `*standards*`/`*padroes*`/`CONTRIBUTING` (review yardstick), `*environment*`/`*ambiente*`/`*setup*` (environment), `*architecture*`/`*arquitetura*`/`adr*` (decisions) |
 | Infra | docker-compose, Dockerfiles, root Makefile, CI (GitHub Actions, GitLab, Bitbucket, CircleCI, Jenkins, pre-commit, husky), `openspec/` |

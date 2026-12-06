@@ -272,6 +272,24 @@ t "test levels: recorded per section, a skipped one with its reason" 'has "<!-- 
 t "test levels: the reviewer reads them against the diff" 'has "**Test levels:**" $P/.claude/agents/reviewer.md && has "no test record" $P/.claude/agents/reviewer.md && has "tests not recorded" $P/.claude/agents/reviewer.md'
 t "test levels: builder, spec-writer and orchestrator" 'has "Tests, by level" $P/.claude/agents/builder.md && has "names the test level that proves it" $P/.claude/agents/spec-writer.md && has "**Test levels:**" $P/.claude/agents/orchestrator.md'
 t "test levels: never against a shared or production resource" 'has "never a shared or production database" $P/.claude/skills/gate-and-commit/SKILL.md && has "never a shared or production one" $P/.claude/project-context.md'
+# stack skills: rendered only for the stack that asks for them, listed in the context, loaded by no agent
+SK="api-contract event-contract kafka postgresql java-spring-boot testing-java security-checks"
+t "spring: the seven stack skills its stack asks for" '( for d in $SK; do [[ -f $P/.claude/skills/$d/SKILL.md ]] || exit 1; done ) && grep -q "skills    api-contract event-contract kafka postgresql java-spring-boot testing-java security-checks" "$S/out"'
+t "spring: skills listed in the context, preloaded by no agent" 'has ".claude/skills/kafka/SKILL.md\`: a Kafka producer" $P/.claude/project-context.md && has "skills: gate-and-commit, worktree" $P/.claude/agents/builder.md && ! grep -lE "^skills:.*(kafka|postgresql|contract|testing-java|spring|security-checks)" $P/.claude/agents/*.md'
+t "spring: the orchestrator names the skills a task touches" 'has "**Stack skills:**" $P/.claude/agents/orchestrator.md && has "Name only what the task touches" $P/.claude/agents/orchestrator.md'
+t "spring: the Kafka skill has the Spring part and the generated marker" 'has "## Spring for Apache Kafka" $P/.claude/skills/kafka/SKILL.md && tail -1 $P/.claude/skills/kafka/SKILL.md | grep -q "ai-team:generated cksum=" && has "integration \`./mvnw -q verify\`" <(tr "\n" " " < $P/.claude/skills/testing-java/SKILL.md)'
+t "stack skills: every template has its name, a description and no slash command" '( for d in $SK; do f=$REPO/templates/skills/$d/SKILL.md; has "name: $d" $f && has "user-invocable: false" $f && grep -q "^description: ." $f || exit 1; done ) && [[ "$(sed -nE "s/^STACK_SKILL_NAMES=\"(.*)\"$/\1/p" $REPO/install.sh)" == "$SK" ]]'
+Q="$F/fastapi-single"
+t "fastapi: only the skills its stack asks for" '[[ -f $Q/.claude/skills/api-contract/SKILL.md && -f $Q/.claude/skills/postgresql/SKILL.md && -f $Q/.claude/skills/security-checks/SKILL.md && ! -e $Q/.claude/skills/kafka && ! -e $Q/.claude/skills/event-contract && ! -e $Q/.claude/skills/java-spring-boot && ! -e $Q/.claude/skills/testing-java ]] && ! has "skills/kafka" $Q/.claude/project-context.md && ! has "Spring for Apache Kafka" $Q/.claude/skills/postgresql/SKILL.md'
+printf '\nmy note\n' >> "$P/.claude/skills/postgresql/SKILL.md"
+inst --render --set STACK_SKILLS='kafka nope' "$P"
+t "STACK_SKILLS list: only the named skill, an unknown name warned" '[[ -f $P/.claude/skills/kafka/SKILL.md && ! -e $P/.claude/skills/api-contract ]] && grep -q "no stack skill named .nope." "$S/out" && grep -q "removed skills/api-contract/SKILL.md" "$S/out"'
+t "STACK_SKILLS list: a hand-edited skill is kept" 'has "my note" $P/.claude/skills/postgresql/SKILL.md && grep -q "kept    skills/postgresql/SKILL.md" "$S/out"'
+t "STACK_SKILLS list: the context lists what is selected" 'has "skills/kafka/SKILL.md" $P/.claude/project-context.md && ! has "skills/api-contract/SKILL.md" $P/.claude/project-context.md && ! has "## Spring for Apache Kafka" $P/.claude/skills/kafka/SKILL.md'
+inst --render --set STACK_SKILLS=none "$P"
+t "STACK_SKILLS=none: no stack skill and no section" '[[ ! -e $P/.claude/skills/kafka ]] && ! has "## Stack skills" $P/.claude/project-context.md && ! has "**Stack skills:**" $P/.claude/agents/orchestrator.md && has "STACK_SKILLS='"'"'none'"'"'" $P/.claude/ai-team.conf'
+inst --render --set STACK_SKILLS=auto "$P"
+t "STACK_SKILLS=auto: back to what the stack asks" '[[ -f $P/.claude/skills/kafka/SKILL.md && -f $P/.claude/skills/api-contract/SKILL.md ]] && has "my note" $P/.claude/skills/postgresql/SKILL.md'
 
 # the flow's guarantees are the same text in every layout: validation by what the change alters, one policy for
 # the gate, the forced push and the state, and no instruction the guard refuses
@@ -296,6 +314,7 @@ t "laravel: skill covers the 3 sections" 'has "\`2. Frontend\`, same package" $P
 
 P="$F/empty"; inst "$P"
 t "empty: installs with a warning"     'grep -q "no recognized package" "$S/out" && [[ -f $P/.claude/agents/orchestrator.md ]]'
+t "empty: no stack skill"                '[[ ! -e $P/.claude/skills/api-contract && ! -e $P/.claude/skills/security-checks ]] && ! has "## Stack skills" $P/.claude/project-context.md'
 
 P="$F/monorepo-nested-git"; rm -rf "$P/.claude"
 bash "$PR/install.sh" --profile example --no-skills --no-commands --no-settings "$P" > "$S/out" 2>&1

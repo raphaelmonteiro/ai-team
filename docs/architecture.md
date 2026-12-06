@@ -34,7 +34,7 @@ OpenSpec home (root or .ai-team/) --> openspec init there --> lite schema --> <h
 
 ## Folders
 - `install.sh`: orchestrates the flow.
-- `lib/detect.sh`: detector (manifests, Makefile, compose, git, docs, CI).
+- `lib/detect.sh`: detector (manifests, Makefile, compose, git, docs, CI). A JVM build is read as text (`jvm_build_text`: `pom.xml`, the Gradle build files and the version catalog they use); nothing is compiled or run.
 - `lib/render.sh`: template engine.
 - `lib/workers.sh`: the machine's test workers and the test command that reads them.
 - `templates/`: agents and skills (with `{{...}}`) and copied files.
@@ -65,6 +65,7 @@ In a project using the `generic` profile the agents are rendered: the change goe
 
 ## Preservation model
 - Generated with cksum (HTML comment in Markdown, `#` comment in `.ai-team/openspec/config.yaml`): untouched is updated; edited only with `--force` (`install.sh:155-176`).
+- Stack skills (`STACK_SKILL_NAMES` in `install.sh`): rendered with the cksum marker like the agents, only the ones `STACK_SKILLS` selects (`auto` reads the stack lines); a generated one that is no longer selected is removed, an edited one is kept. They are in no agent's `skills:` field: the context lists them and the agents read them by path, so their cost is paid per task.
 - The `/team`, `/onboarding` and `/dream` skills are copied as they are (not rendered: a profile without the detector has no conf), so they carry no `{{...}}` (a test checks) and read what they need, such as `OUTPUT_LANGUAGE`, from the conf at run time; they get the same marker, so an untouched copy follows the source and an edited one is kept. A copy from before the marker counts as untouched when its cksum matches a published version (`SKILL_SUMS_TEAM` / `SKILL_SUMS_ONBOARDING` / `SKILL_SUMS_DREAM` in `install.sh`; a test fails until the current version's cksum is appended). The installer also keeps its backups (`.claude/ai-team.conf.bak-ai-team`, `.claude/settings.json.bak-ai-team`) out of git through `.gitignore`.
 - `wt.sh`: copied as it is; an untouched copy (cksum in `WT_SUMS`) follows the source, also on `--render`, an edited one is kept. It and the rendered `worktree` skill must move together (the skill names its arguments).
 - `project-context.md`: regenerates above `<!-- ai-team:notes -->`, preserves below (`:298-309`).
