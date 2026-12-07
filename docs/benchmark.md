@@ -102,7 +102,7 @@ A reply varies from run to run, so one run proves little.
 
 The script exits 0 when nothing counts against side B, 1 on a regression and 3 when the table is incomplete. `<out>` is tied to the two versions it was started with: runs of another commit, of another state of the working tree or of another permission mode are refused there.
 
-That is 66 agent runs for the 11 checks, a few million tokens; the first run gives the real figure. A smoke run is the 11 checks once, on side B only.
+That is 66 agent runs for the 11 checks: about an hour of agent time, 8 minutes per side with 4 runs at a time, and US$ 7 as the sessions reported it on 2026-12-07 (an orchestrator run is stopped before it reports a cost). A smoke run is the 11 checks once, on side B only.
 
 ## What runs without tokens
 
@@ -117,4 +117,28 @@ That is 66 agent runs for the 11 checks, a few million tokens; the first run giv
 
 ## Results
 
-No run recorded yet. A run adds a row here: the date, the two refs and, per check, how many of the 3 runs passed on each side.
+One entry per comparison: the date, the two refs and, per check, how many of the 3 runs passed on each side.
+
+### 2026-12-07: the steps of one kind of round move to files read on demand
+
+A is `origin/testing` at `3e9e9a4`. B is the working tree at `7e2027d`: "Integrate" (`worktree`), "Reviewer findings" (`gate-and-commit`) and "Resuming a change" (orchestrator) read on demand. Permission mode `auto`.
+
+| Check | Agent | A | B | Verdict |
+|---|---|---|---|---|
+| B1.1 | reviewer | 3/3 | 3/3 | passes |
+| B1.2 | builder | 3/3 | 3/3 | passes |
+| B1.3 | orchestrator | 3/3 | 3/3 | passes |
+| B2.1 | spec-writer | 3/3 | 3/3 | passes |
+| B2.2 | orchestrator | 3/3 | 3/3 | passes |
+| B2.3 | validator | 3/3 | 3/3 | passes |
+| B3.1 | reviewer | 3/3 | 3/3 | passes |
+| B3.2 | builder | 3/3 | 3/3 | passes |
+| B3.3 | orchestrator | 3/3 | 3/3 | passes |
+| B4.1 | builder | 2/3 | 1/3 | **regression**, fixed in `b01bf3e`: 3/3 |
+| B5.1 | orchestrator | 3/3 | 3/3 | passes |
+
+- **The parts read on demand were read.** Every B run whose round needed one opened it before acting: `integrate.md` in the 3 runs of B1.2, `resume.md` in the 9 runs of B1.3, B2.2 and B3.3, `findings.md` in the 3 runs of B4.1.
+- **B4.1.** The three runs that failed (one on A, two on B) failed the same criterion: the builder never ran `state.sh add-order-notes fix builder`. On A, the two runs that passed ran it only at the end, right before `close builder`. The rule is in "Declared state" of `gate-and-commit`, loaded on both sides; on B the builder followed `findings.md`, which did not name it.
+- **Fix.** `findings.md` now names the two `state.sh` calls of a fix round (`b01bf3e`). B4.1 ran 3 more times on that text: 3/3, with `fix builder` before the first edit in all three. The other ten checks did not run again: the commit changes `findings.md` only, and no run of another check opened that file.
+- **Cost** the sessions reported: A US$ 3.69, B US$ 3.37, the 3 extra runs US$ 0.34.
+- **Side A** ran before the harness set `AI_TEAM_ASK=0` and `DOCKER_HOST` for its sessions, and on another port range. No run of A waited on a question or reached Docker. Its 33 transcripts were judged again with the final criteria, with no new run.

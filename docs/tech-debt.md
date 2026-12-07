@@ -147,11 +147,27 @@ marked with the date and sha of the fix.
 
 ## Agent text (`templates/`)
 
-### DT-12: the fixed load of each agent dropped 5%, not the 10% and 12% planned
-- **Location:** `templates/agents/*.md`, `templates/skills/gate-and-commit/SKILL.md`, `templates/skills/worktree/SKILL.md`; the ceilings are in `tests/run.sh` ("agent text").
-- **Origin:** change `reduce-agent-context` (Phase 4 of the technical audit of 2026-12-06). On 2026-12-06 the owner accepted the measured drop, to try it first, and left the rest for a next iteration.
-- **Problem:** the plan asked for 10% less per agent and 12% less for the team. Saying each rule once took 2.4% to 7.4% per agent and 4.8% of the sum (`nest-next`: 27114 → 25803 words; `spring-maven`: 21574 → 20522). What is left is rule: more words only come out by moving text out of what an agent always loads.
-- **Proposal:** move to files read on demand the blocks that serve one kind of round only, each leaving a two-line pointer: "Reviewer findings" (`gate-and-commit`, 328 words), "Integrate" (`worktree`, 266), "When archiving" (spec-writer, 344), "Cloud review" (reviewer, 161) and "Resuming a change" (orchestrator, 197). Estimate: builder −18%, spec-writer −13%, orchestrator −11%, reviewer −6%, validator unchanged, team −13%. It needs `install.sh` to render files besides `SKILL.md`, and it trades a rule that is always loaded for one the agent has to open: run [benchmark.md](benchmark.md) before and after (checks B1.2, B2.1 and B4.1 cover the moved blocks), then lower the ceilings.
+### DT-12: reviewer, spec-writer and validator carry 3% to 6% less, not the 10% planned
+- **Location:** `templates/agents/reviewer.md`, `templates/agents/spec-writer.md`, `templates/agents/validator.md`; the ceilings are in `tests/run.sh` ("agent text").
+- **Origin:** change `reduce-agent-context` (Phase 4 of the technical audit of 2026-12-06). The plan asked for 10% less per agent and 12% less for the team, against commit `9768270`.
+- **Done so far:**
+  - 2026-12-06: each rule said once. 2.4% to 7.4% less per agent, 4.8% for the team. The owner accepted it, to try it first.
+  - 2026-12-07: the owner authorised moving to files read on demand the three blocks the benchmark covers ("Integrate" of `worktree`, "Reviewer findings" of `gate-and-commit`, "Resuming a change" of the orchestrator), and nothing else. Four literal repeats were cut too. The benchmark ran before and after ([benchmark.md](benchmark.md), "Results"): ten checks equal, and B4.1 regressed until `findings.md` named the `state.sh` calls of a fix round.
+
+  | Agent | `nest-next` before | now | drop | `spring-maven` before | now | drop |
+  |---|---|---|---|---|---|---|
+  | orchestrator | 4881 | 4362 | 10.6% | 4623 | 4142 | 10.4% |
+  | builder | 4232 | 3575 | 15.5% | 3963 | 3325 | 16.1% |
+  | integrator | 4245 | 3589 | 15.5% | | | |
+  | provisioner | 3985 | 3359 | 15.7% | 3785 | 3175 | 16.1% |
+  | reviewer | 3724 | 3597 | 3.4% | 3595 | 3476 | 3.3% |
+  | spec-writer | 3629 | 3456 | 4.8% | 3358 | 3227 | 3.9% |
+  | validator | 2418 | 2277 | 5.8% | 2250 | 2125 | 5.6% |
+  | team | 27114 | 24215 | 10.7% | 21574 | 19470 | 9.8% |
+
+  Words of the fixed load (`scripts/context-load.sh`), "before" at commit `9768270`.
+- **Problem:** the team is at 10.7% (9.8% in the smaller sample), under the 12% planned, and three agents are far from 10%. The devs and the orchestrator passed it.
+- **Proposal:** "When archiving" (spec-writer, 341 words), "Cloud review" (149) and "Ad-hoc task" (112) of the reviewer can move the same way. Estimate: spec-writer 13%, reviewer 9%, team 12.5%. No benchmark check covers those three blocks: write the checks first (an archiving round, a cloud review prompt, an ad-hoc review), then run before and after. The validator has no block that serves one kind of round only, so its text stays.
 - **Severity:** backlog.
 - **Suggested owner:** provisioner.
 - **State:** open.
