@@ -2,6 +2,8 @@
 
 Read before you fix a blocking `R<k>` or apply a "fix before archiving" item. It completes the skill
 `gate-and-commit`, which is already loaded with you: the gate, the commit and the closing markers are there.
+In a change, declare the round before the first edit (`state.sh <change-id> fix <your agent name>`) and
+close it at the end (`close <your agent name>`), as "Declared state" of the skill says.
 
 - Blocking `R<k>` addressed to you: its `Fix:` line is the direction, not
   the whole job. Fix the defect the finding describes (call the `Reuse:` code
