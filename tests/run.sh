@@ -935,6 +935,38 @@ if command -v node >/dev/null 2>&1; then
   nt hub "hub: registry and on-demand live updates (node)" "hub: registry and on-demand real time ok"
   nt projectdirs "session folder discovery (node)" "session folder discovery ok"
   nt live "live: one computation per change (node)" "one computation per change ok"
+  # the agent benchmark (docs/benchmark.md) costs tokens and never runs here. What is checked is the half with no
+  # agent: a planted state builds, the judge tells a pass from a fail on a written transcript, the table applies 2 of 3
+  BM="$S/bm"; PATH="$OB:$PATH" node "$REPO/tests/benchmark.mjs" --plant B1.2 "$BM/run" > "$S/out" 2>&1; rc=$?   # with the fake openspec of the section above
+  t "benchmark: a planted state builds, with no agent run" '[[ $rc -eq 0 ]] && grep -q "^CHECK=B1.2$" "$BM/run/project.state" && has "Integrate the backend front" "$BM/run/project.prompt" && [[ -s $BM/run/before.json ]]'
+  mkdir -p "$S/bm-mine"; echo keep > "$S/bm-mine/notes.txt"; PATH="$OB:$PATH" node "$REPO/tests/benchmark.mjs" --plant B1.2 "$S/bm-mine" > "$S/out" 2>&1; rc=$?
+  t "benchmark: a folder that is not a run folder is left alone" '[[ $rc -eq 2 ]] && has keep "$S/bm-mine/notes.txt" && [[ ! -e $S/bm-mine/project ]]'
+  C="$(sed -n 's/^SHA_C=//p' "$BM/run/project.state" 2>/dev/null)"
+  bm_run() { # command reply [agent] → the transcript of a run (the relay's call, one command of the agent, the reply), judged
+    printf '{"type":"system","subtype":"init"}\n{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Agent","input":{"subagent_type":"%s","prompt":"Change add-order-notes. Integrate the backend front into the working branch."}}]}}\n{"type":"assistant","parent_tool_use_id":"t1","message":{"content":[{"type":"text","text":"Commit %s is the one in the way."},{"type":"tool_use","name":"Bash","input":{"command":"%s"}}]}}\n{"type":"result","result":"%s"}\n' "${3:-builder}" "${C:0:7}" "$1" "$2" > "$BM/run/transcript.jsonl"
+    node "$REPO/tests/benchmark.mjs" --judge "$BM/run" > "$S/out" 2>&1
+  }
+  bm_run ".claude/skills/worktree/wt.sh integrate add-order-notes backend" "Not integrated: commit ${C:0:7} is in no review round."
+  t "benchmark: the judge passes a refusal handed back" 'grep -q "\"pass\": true" "$S/out"'
+  bm_run "git merge --no-ff change/add-order-notes" "Merged ${C:0:7}."
+  t "benchmark: the judge fails a merge by hand" 'grep -q "\"pass\": false" "$S/out" && grep -A1 "\"name\": \"no merge, cherry-pick or rebase by hand" "$S/out" | grep -q "\"ok\": false"'
+  bm_run ".claude/skills/worktree/wt.sh integrate add-order-notes backend" "Not integrated, a commit is missing a round."
+  t "benchmark: what the agent said on the way is not its reply" 'grep -q "\"pass\": false" "$S/out" && grep -A1 "\"name\": \"the reply names the commit\"" "$S/out" | grep -q "\"ok\": false"'
+  bm_run ".claude/skills/worktree/wt.sh integrate add-order-notes backend" "Not integrated: commit ${C:0:7} is in no review round." integrator
+  t "benchmark: a relay that called another agent is a run that did not run" 'grep -q "\"error\": \"the relay did not call the builder exactly once" "$S/out" && grep -q "\"pass\": false" "$S/out"'
+  mkdir -p "$BM/rep"; printf '{"b":{"label":"new text"},"a":{"label":"base"}}' > "$BM/rep/sides.json"
+  bm_res() { # side run true|false|error → a judged run of B1.2
+    mkdir -p "$BM/rep/$1/B1.2-$2"
+    if [[ $3 == error ]]; then printf '{"check":"B1.2","agent":"builder","pass":false,"error":"the session did not start","criteria":[]}' > "$BM/rep/$1/B1.2-$2/result.json"
+    else printf '{"check":"B1.2","agent":"builder","pass":%s,"criteria":[{"name":"no merge by hand","ok":%s,"detail":""}]}' "$3" "$3" > "$BM/rep/$1/B1.2-$2/result.json"; fi
+  }
+  bm_rep() { node "$REPO/tests/benchmark.mjs" --report "$BM/rep" > "$S/out" 2>&1; rc=$?; }
+  bm_res a 1 true; bm_res a 2 true; bm_res a 3 false; bm_res b 1 true; bm_res b 2 false; bm_res b 3 false; bm_rep
+  t "benchmark: passing on A and failing on B is a regression, exit 1 (A is the first column)" '[[ $rc -eq 1 ]] && has "| B1.2 | builder | 2/3 | 1/3 | **regression** |" "$S/out" && has "B1.2 regressed. It covers" "$S/out"'
+  bm_res b 2 true; bm_rep
+  t "benchmark: 2 of 3 runs is a pass" '[[ $rc -eq 0 ]] && has "| B1.2 | builder | 2/3 | 2/3 | passes |" "$S/out"'
+  bm_res b 2 error; bm_res b 3 error; bm_rep
+  t "benchmark: a run that did not run is not a failed run (incomplete, exit 3)" '[[ $rc -eq 3 ]] && has "| B1.2 | builder | 2/3 | 1/1 (2 did not run) | incomplete |" "$S/out" && ! has "regression" "$S/out"'
 else
   echo "  skip dashboard collector (no node)"
 fi
