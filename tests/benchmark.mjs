@@ -534,7 +534,7 @@ async function main() {
       const h = createHash('sha256').update(git(REPO, 'rev-parse', 'HEAD')).update(run('git', ['-C', REPO, 'diff', 'HEAD', '--', ...reads]).stdout || '');
       for (const f of git(REPO, 'ls-files', '--others', '--exclude-standard', '--', ...reads).split('\n').filter(Boolean)) h.update(f).update(read(path.join(REPO, f)));
       id = `tree:${h.digest('hex').slice(0, 16)}`;
-      label = `working tree at ${git(REPO, 'rev-parse', '--short', 'HEAD')}${git(REPO, 'status', '--porcelain') ? ' with changes' : ''}`;
+      label = `working tree at ${git(REPO, 'rev-parse', '--short', 'HEAD')}${git(REPO, 'status', '--porcelain', '--', ...reads) ? ' with changes' : ''}`;
     }
     const was = known[name];
     if (was && hasRuns(name) && ((was.id && was.id !== id) || (was.mode && was.mode !== opt.mode))) die(`${opt.out} has runs of side ${name.toUpperCase()} for ${was.label}${was.mode ? `, mode ${was.mode}` : ''}: use another --out, or delete ${path.join(opt.out, name)}`);
