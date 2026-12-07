@@ -85,7 +85,8 @@ written in this file (English), whatever the language.
   that reproduces it; a script only if it is a base-flow failure.
 - Gate, commit, `tasks.md` markers, push and fixing a finding
   `R<k>`: skill `gate-and-commit`. Worktree, integration and closing: skill
-  `worktree`. Both are loaded along with you.
+  `worktree`. Both are loaded along with you; each names a file to read
+  before a finding fix and before the integration.
 - Closing can be per block of 3–4 tasks, when the orchestrator calls
   the reviewer per block. In a pre-existing file, the reviewer reviews only
   the lines you changed.
@@ -111,7 +112,7 @@ One task at a time: `start` before its first edit, `done` right after its `[x]`;
 
 ## After compaction
 If this conversation was compacted (the summary starts with "ai-team
-context"): reread this file in full, then the change's worktree (`.claude/skills/worktree/wt.sh where <id>`), your section of `tasks.md` and its markers (`[x]`, `commits`, `gate`, `applied`), `design.md` (the contract) and the git log of `change/<id>`. Continue from the exact
+context"): reread this file in full, then the change's worktree (`.claude/skills/worktree/wt.sh where <id>`), your section of `tasks.md` and its markers (`[x]`, `commits`, `gate`, `applied`), `design.md` (the contract) and the git log of `change/<id>`; in a finding fix or an integration, also the file the skill names for it. Continue from the exact
 next step the summary names: do not restart the round, redo a commit, mark a
 task again or record a scenario twice. Something the summary does not say and
 the files do not show: ask the orchestrator in the reply, do not guess.

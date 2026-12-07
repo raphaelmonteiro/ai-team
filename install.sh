@@ -233,6 +233,13 @@ write_generated() { # rendered dest [html (default) | yaml]
   fi
   copy_file "$s" "$d"
 }
+# A part of a skill that serves one kind of round (the integration, a finding fix, a resumed change): its own file
+# next to SKILL.md, rendered and marked the same way, which the agent reads when that round comes. It is not part
+# of what the agent always loads.
+render_aside() { # skill file
+  bash "$SRC/lib/render.sh" "$SRC/templates/skills/$1/$2" > "$WORK/$1-$2" || die "failed to render $1/$2"
+  write_generated "$WORK/$1-$2" "$DEST/skills/$1/$2"
+}
 
 # Stack skills: rules of a stack (contracts, broker, database, framework, tests, security), rendered into
 # .claude/skills/<name>/SKILL.md only for the projects whose stack asks for them. No agent preloads them
@@ -346,7 +353,7 @@ check_install() {
     if wt_published "$f"; then warn "skills/worktree/wt.sh: an older version (install.sh or --render updates it)"; behind=1
     else edited+=("$(rel "$f")"); fi
   fi
-  for f in "$DEST"/agents/*.md "$DEST"/project-context.md "$DEST"/skills/*/SKILL.md "$PROJ/$(openspec_home_current)"/openspec/config.yaml; do
+  for f in "$DEST"/agents/*.md "$DEST"/project-context.md "$DEST"/skills/*/*.md "$PROJ/$(openspec_home_current)"/openspec/config.yaml; do
     [[ -f "$f" ]] || continue
     grep -qE "$GEN_RE" "$f" || continue   # generated at some point (the marker may no longer be the last line)
     gen_untouched "$f" || edited+=("$(rel "$f")")
@@ -560,6 +567,8 @@ install_generic() {
     bash "$SRC/lib/render.sh" "$t" > "$WORK/$name.md" || die "failed to render $name"
     write_generated "$WORK/$name.md" "$DEST/agents/$name.md"
   done
+  # what the orchestrator reads only when a change is resumed
+  if wanted_agent orchestrator; then render_aside team resume.md; fi
   if [[ -n "$AGENTS" ]]; then
     IFS=',' read -ra LIST <<< "$AGENTS"
     for a in "${LIST[@]}"; do a="${a// /}"; [[ -f "$SRC/templates/agents/$a.md" ]] || warn "agent not found: $a"; done
@@ -576,6 +585,9 @@ install_generic() {
       bash "$SRC/lib/render.sh" "$SRC/templates/skills/$sk/SKILL.md" > "$WORK/$sk.md" || die "failed to render $sk"
       write_generated "$WORK/$sk.md" "$DEST/skills/$sk/SKILL.md"
     done
+    # what a dev reads only in a finding fix and only when integrating
+    render_aside gate-and-commit findings.md
+    render_aside worktree integrate.md
     # the script skips the render (the generated marker would break bash); it reads the conf at run time
     install_wt
   fi

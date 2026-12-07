@@ -58,7 +58,6 @@
 
 {{#if HAS_BACKEND}}
 ## Backend (`{{BACKEND_DIR}}/`)
-- Stack: {{BACKEND_STACK}}
 {{#if BACKEND_SRC_DIR}}
 - Code in `{{BACKEND_SRC_DIR}}/`{{#if BACKEND_TEST_DIR}}; tests in `{{BACKEND_TEST_DIR}}/`{{/if}}
 {{/if}}
@@ -98,7 +97,6 @@
 {{#if HAS_FRONTEND}}
 {{#unless SAME_DIR}}
 ## Frontend (`{{FRONTEND_DIR}}/`)
-- Stack: {{FRONTEND_STACK}}
 {{#if FRONTEND_SRC_DIR}}
 - Code in `{{FRONTEND_SRC_DIR}}/`{{#if FRONTEND_TEST_DIR}}; tests in `{{FRONTEND_TEST_DIR}}/`{{/if}}
 {{/if}}
@@ -261,4 +259,4 @@ ones the task touches. A rule in the project's standards documents wins over a s
 <!-- ai-team:notes -->
 ## Project notes
 (Write here what the detector cannot see: business rules, external integrations,
-personas, open decisions. This section is preserved when re-rendering.)
+personas, open decisions.)
