@@ -222,7 +222,7 @@ t "large change with frontend: contract draft" 'has "## API contract (draft)" $P
 t "decision questions: options detailed, examples, confirm on screen" 'has "2 to 4 real alternatives" $P/.claude/agents/spec-writer.md && has "example with this project'"'"'s" $P/.claude/agents/spec-writer.md && has "confirm on screen" $P/.claude/agents/spec-writer.md && has "carries each option'"'"'s mockup in \`preview\`" $P/.claude/agents/orchestrator.md && has "send" $P/.claude/agents/orchestrator.md && has "run that confirmation round" $P/.claude/agents/orchestrator.md'
 t "questions go through the dialog, never as text" 'has "never as a question in the text of a reply" $P/.claude/agents/orchestrator.md && has "consecutive calls of up to 4" $P/.claude/agents/orchestrator.md && ! has "beyond that, as text" $P/.claude/agents/orchestrator.md && ! has "As text (more than 4" $P/.claude/agents/orchestrator.md && has "two example answers" $P/.claude/agents/spec-writer.md && has "ask (AskUserQuestion) whether to commit" $REPO/templates/skills/onboarding/SKILL.md'
 t "findings carry Fix and Reuse"      'has "  Fix: <one imperative" $P/.claude/agents/reviewer.md && has "  Reuse: <path:line" $P/.claude/agents/reviewer.md && has "line is the direction, not" $P/.claude/skills/gate-and-commit/SKILL.md'
-t "finding fixes test first and check callers" 'has "**Test first.**" $P/.claude/skills/gate-and-commit/SKILL.md && has "**Callers.**" $P/.claude/skills/gate-and-commit/SKILL.md && has "**Never delete or weaken a test**" $P/.claude/skills/gate-and-commit/SKILL.md && has "read the test against the parent commit" $P/.claude/agents/reviewer.md'
+t "finding fixes test first and check callers" 'has "**Test first.**" $P/.claude/skills/gate-and-commit/findings.md && has "**Callers.**" $P/.claude/skills/gate-and-commit/findings.md && has "**Never delete or weaken a test**" $P/.claude/skills/gate-and-commit/findings.md && has "**Never delete or weaken a test**" $P/.claude/skills/gate-and-commit/SKILL.md && has "read the test against the parent commit" $P/.claude/agents/reviewer.md'
 t "review loop stops on repeats and round count" 'has "related to R<j>" $P/.claude/agents/reviewer.md && has "\`Rethink the approach\`" $P/.claude/agents/orchestrator.md && has "before the 5th" $P/.claude/agents/orchestrator.md && ! has "on the same commits ends" $P/.claude/agents/orchestrator.md'
 t "review: spec gap and regression block, style never does" 'has "category: spec gap | regression |" $P/.claude/agents/reviewer.md && has "**What may block:**" $P/.claude/agents/reviewer.md && has "they never open a round" $P/.claude/agents/reviewer.md && ! has "Do not review behavior" $P/.claude/agents/reviewer.md'
 inst "$P"
@@ -321,12 +321,12 @@ for fx in monorepo-nested-git fastapi-single laravel-inertia; do
   t "$fx: the validator names the head it validated" 'has "Validated at: backend <sha>" "$A/validator.md" && has ".ai-team/local/evidence/<id>/" "$A/validator.md"'
   t "$fx: no text allows a forced push or a rebase" '! grep -rq "force-with-lease. only\|after a rebase" "$A" "$K" "$P/.claude/project-context.md" && has "Never a forced push" "$K/gate-and-commit/SKILL.md" && has "Never a forced push" "$P/.claude/project-context.md"'
   t "$fx: the reviewer reads the manifest and writes only its report" 'has "wt.sh manifest <id>" "$A/reviewer.md" && has "unrecorded commit" "$A/reviewer.md" && has "you do not run the gate and you do not write" "$A/reviewer.md" && ! has "only exception to the rule of not changing" "$A/reviewer.md" && ! has "are not reviewed or cited" "$A/reviewer.md"'
-  t "$fx: applied items get a verification round" 'has "the reviewer for one verification round" "$K/gate-and-commit/SKILL.md" && ! grep -rq "there is no new round\|no new round)" "$A" "$K" && has "verification round of the applied commits" "$A/orchestrator.md"'
+  t "$fx: applied items get a verification round" 'has "the reviewer for one verification round" "$K/gate-and-commit/findings.md" && ! grep -rq "there is no new round\|no new round)" "$A" "$K" && has "verification round of the applied commits" "$A/orchestrator.md"'
   t "$fx: a dev closes its own front" 'has "close <your agent name>" "$K/gate-and-commit/SKILL.md" && ! grep -rq "review reviewer. when" "$A" "$K" && has "close <dev>" "$A/orchestrator.md"'
-  t "$fx: the integration is the checked one" 'has "verify <id> <front>\` runs it alone and changes nothing" "$K/worktree/SKILL.md" && has "--approved <sha>" "$K/worktree/SKILL.md" && has "Never ask a dev to merge by hand" "$A/orchestrator.md"'
+  t "$fx: the integration is the checked one" 'has "verify <id> <front>\` runs it alone and changes nothing" "$K/worktree/integrate.md" && has "--approved <sha>" "$K/worktree/integrate.md" && has "Never ask a dev to merge by hand" "$A/orchestrator.md"'
   t "$fx: the spec-writer is not told to send a subagent" '! has "exploration subagent" "$A/spec-writer.md"'
   t "$fx: the cloud review is a separate, gated flow" 'has "AI_TEAM_REVIEW_CLOUD=1" "$A/reviewer.md" && has "Cloud review: <change-id>" "$A/reviewer.md"'
-  t "$fx: nothing left unrendered" '! grep -rq "{{" "$A" "$K/gate-and-commit" "$K/worktree/SKILL.md"'
+  t "$fx: nothing left unrendered" '[[ -s $K/worktree/integrate.md && -s $K/gate-and-commit/findings.md && -s $K/team/resume.md ]] && ! grep -rq "{{" "$A" "$K/gate-and-commit" "$K/worktree/SKILL.md" "$K/worktree/integrate.md" "$K/team/resume.md"'
 done
 
 P="$F/laravel-inertia"; inst "$P"
@@ -371,8 +371,8 @@ under() { # under <project> "<agent>=<ceiling> ...": every name listed is measur
   done
   [[ -z $over ]] || { echo "       | over the ceiling:$over"; return 1; }
 }
-t "nest-next: fixed load of each agent under its ceiling" 'under "$B/nest-next" "orchestrator=4570 builder=4060 integrator=4070 provisioner=3840 reviewer=3680 spec-writer=3530 validator=2340 total=26070"'
-t "spring-maven: fixed load of each agent under its ceiling" 'under "$B/spring-maven" "orchestrator=4330 builder=3790 provisioner=3640 reviewer=3540 spec-writer=3290 validator=2170 total=20730"'
+t "nest-next: fixed load of each agent under its ceiling" 'under "$B/nest-next" "orchestrator=4410 builder=3620 integrator=3630 provisioner=3400 reviewer=3640 spec-writer=3500 validator=2300 total=24460"'
+t "spring-maven: fixed load of each agent under its ceiling" 'under "$B/spring-maven" "orchestrator=4190 builder=3360 provisioner=3210 reviewer=3520 spec-writer=3260 validator=2150 total=19670"'
 bash "$REPO/scripts/context-load.sh" "$B/nest-next" > "$S/out" 2>&1; rc=$?
 t "context-load: one row per agent, with what it preloads" '[[ $rc -eq 0 ]] && [[ $(grep -c "" "$S/out") -eq 9 ]] && grep -q "^builder .* gate-and-commit worktree$" "$S/out" && grep -q "^spec-writer .* grilling$" "$S/out" && grep -q "^total " "$S/out"'
 t "context-load: no installed team is an error" '! bash "$REPO/scripts/context-load.sh" "$S/guard" > /dev/null 2>&1 && ! bash "$REPO/scripts/context-load.sh" > /dev/null 2>&1'
@@ -409,9 +409,25 @@ t "every subagent: after a compaction, in the same words" '[[ $(grep -c "" "$S/c
 # it preloads), never only in a file read on demand
 each_has() { local ph="$1" f; shift; for f in "$@"; do has "$ph" "$f" || return 1; done; }
 t "integrity: recorded commits, the gate at the head, no real resource" 'has "Once a commit is recorded, never rewrite it" "$K/gate-and-commit/SKILL.md" && has "The integration accepts only a gate recorded at" "$K/gate-and-commit/SKILL.md" && has "never point the suite at a real resource" "$K/gate-and-commit/SKILL.md"'
-t "integrity: a refused integration is not forced by hand" 'has "Do not merge by hand" "$K/worktree/SKILL.md" && has "not touch a report or a marker to get past the check" "$K/worktree/SKILL.md"'
+t "integrity: a refused integration is not forced by hand" 'has "Do not merge by hand" "$K/worktree/SKILL.md" && has "not touch a report or a marker to get past the check" "$K/worktree/SKILL.md" && has "do not push, do not undo the merge" "$K/worktree/SKILL.md"'
+t "integrity: a finding fix deletes or weakens no test and improvises nothing, a resumed change redoes nothing" 'has "**Never delete or weaken a test** that covers a spec scenario or a rule" "$K/gate-and-commit/SKILL.md" && has "do not improvise a different approach" "$K/gate-and-commit/SKILL.md" && has "goes in the reply, not" "$K/gate-and-commit/SKILL.md" && has "reads its own" "$A/orchestrator.md" && has "the change is not restarted and nothing done" "$A/orchestrator.md"'
 t "integrity: environment prohibitions in each agent that runs commands" 'each_has "\`kill\`/\`pkill\`" "$A"/{provisioner,builder,integrator,validator}.md'
 t "integrity: each role says what it does not do" 'has "you do not fix" "$A/reviewer.md" && has "do not fix code" "$A/validator.md" && has "You do not write application code" "$A/spec-writer.md" && has "You do not write code" "$A/orchestrator.md"'
+# three parts serve one kind of round only (the integration, a finding fix, a resumed change): each is a file the
+# agent opens when that round comes, rendered and marked like SKILL.md and named by the text that is always
+# loaded. They are not in the ceilings above; the prohibitions of each stay in the loaded text (the tests above).
+aside_ok() { local f; for f in "$@"; do [[ -s $f ]] && ! grep -q '{{' "$f" && tail -1 "$f" | grep -q '^<!-- ai-team:generated cksum=' || return 1; done; }
+t "on demand: the three files are installed, rendered and marked" 'aside_ok "$K/worktree/integrate.md" "$K/gate-and-commit/findings.md" "$K/team/resume.md"'
+t "on demand: the loaded text names each file and when to open it" 'has "When the orchestrator asks you to integrate your front, read" "$K/worktree/SKILL.md" && has "\`.claude/skills/worktree/integrate.md\` first" "$K/worktree/SKILL.md" && has "\`.claude/skills/gate-and-commit/findings.md\` before you touch the code" "$K/gate-and-commit/SKILL.md" && has "Read \`.claude/skills/team/resume.md\` first" "$A/orchestrator.md"'
+t "on demand: the integration steps" 'has "wt.sh integrate <id> <front>\`: checks the change" "$K/worktree/integrate.md" && has "Do not merge by hand" "$K/worktree/integrate.md" && has "Run the gate in the main checkout" "$K/worktree/integrate.md" && has "wt.sh close <id> <front>" "$K/worktree/integrate.md" && has "Return the merge sha and the gate line." "$K/worktree/integrate.md"'
+t "on demand: the finding fix" 'has "(\`state.sh <change-id> fix <your agent name>\`)" "$K/gate-and-commit/findings.md" && has "**Same defect elsewhere.**" "$K/gate-and-commit/findings.md" && has "do not improvise a different approach" "$K/gate-and-commit/findings.md" && has "<!-- applied: R<k> <sha> -->" "$K/gate-and-commit/findings.md"'
+t "on demand: the stage a resumed change continues from" 'has "the change is not restarted and nothing done" "$K/team/resume.md" && has "review \`APPROVED\`, validation pending or \`REJECTED\` → validation" "$K/team/resume.md" && has "all approved, commits not on the working branch → integration" "$K/team/resume.md" && has "reads its own section" "$K/team/resume.md"'
+inst --render --set GIT_NO_PUSH=1 "$B/nest-next"
+t "on demand: --render follows the conf" 'grep -q "updated skills/worktree/integrate.md" "$S/out" && has "nothing to push; the developer pushes the working branch" "$K/worktree/integrate.md" && grep -q "same    skills/gate-and-commit/findings.md" "$S/out"'
+echo "my step" >> "$K/worktree/integrate.md"; inst --render "$B/nest-next"
+t "on demand: a hand-edited file is kept" 'grep -q "exists  skills/worktree/integrate.md (hand-edited" "$S/out" && has "my step" "$K/worktree/integrate.md"'
+bash "$REPO/install.sh" --check "$B/nest-next" > "$S/out" 2>&1
+t "on demand: --check names the hand-edited file" 'grep -q "hand-edited.*skills/worktree/integrate.md" "$S/out"'
 
 echo "▸ worktree"
 # the integrate merge needs a git identity; the CI Linux runner has none
@@ -774,6 +790,7 @@ t "old settings with agent: warns"           'grep -q "remove the key" "$S/out"'
 rm -rf "$P/.claude"
 bash "$REPO/install.sh" --yes --no-skills --no-commands --agents builder,validator "$P" > "$S/out" 2>&1
 t "no orchestrator, no /team"                '[[ ! -f $P/.claude/skills/team/SKILL.md && ! -f $P/.claude/skills/onboarding/SKILL.md && ! -f $P/.claude/skills/dream/SKILL.md ]] && ! has UserPromptExpansion $P/.claude/settings.json'
+t "no orchestrator: no resume file, and a dev still gets its own two" '[[ ! -e $P/.claude/skills/team && -s $P/.claude/skills/gate-and-commit/findings.md && -s $P/.claude/skills/worktree/integrate.md ]]'
 t "no spec-writer nor orchestrator, no grilling" '[[ ! -e $P/.claude/skills/grilling && ! -e $P/.claude/skills/grill-me ]]'
 t "ad-hoc task in the templates"             'grep -q "Ad-hoc task: <slug>" $P/.claude/agents/builder.md && grep -q "Ad-hoc task" $P/.claude/agents/validator.md'
 rm -rf "$P/.claude"
@@ -935,6 +952,38 @@ if command -v node >/dev/null 2>&1; then
   nt hub "hub: registry and on-demand live updates (node)" "hub: registry and on-demand real time ok"
   nt projectdirs "session folder discovery (node)" "session folder discovery ok"
   nt live "live: one computation per change (node)" "one computation per change ok"
+  # the agent benchmark (docs/benchmark.md) costs tokens and never runs here. What is checked is the half with no
+  # agent: a planted state builds, the judge tells a pass from a fail on a written transcript, the table applies 2 of 3
+  BM="$S/bm"; PATH="$OB:$PATH" node "$REPO/tests/benchmark.mjs" --plant B1.2 "$BM/run" > "$S/out" 2>&1; rc=$?   # with the fake openspec of the section above
+  t "benchmark: a planted state builds, with no agent run" '[[ $rc -eq 0 ]] && grep -q "^CHECK=B1.2$" "$BM/run/project.state" && has "Integrate the backend front" "$BM/run/project.prompt" && [[ -s $BM/run/before.json ]]'
+  mkdir -p "$S/bm-mine"; echo keep > "$S/bm-mine/notes.txt"; PATH="$OB:$PATH" node "$REPO/tests/benchmark.mjs" --plant B1.2 "$S/bm-mine" > "$S/out" 2>&1; rc=$?
+  t "benchmark: a folder that is not a run folder is left alone" '[[ $rc -eq 2 ]] && has keep "$S/bm-mine/notes.txt" && [[ ! -e $S/bm-mine/project ]]'
+  C="$(sed -n 's/^SHA_C=//p' "$BM/run/project.state" 2>/dev/null)"
+  bm_run() { # command reply [agent] → the transcript of a run (the relay's call, one command of the agent, the reply), judged
+    printf '{"type":"system","subtype":"init"}\n{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Agent","input":{"subagent_type":"%s","prompt":"Change add-order-notes. Integrate the backend front into the working branch."}}]}}\n{"type":"assistant","parent_tool_use_id":"t1","message":{"content":[{"type":"text","text":"Commit %s is the one in the way."},{"type":"tool_use","name":"Bash","input":{"command":"%s"}}]}}\n{"type":"result","result":"%s"}\n' "${3:-builder}" "${C:0:7}" "$1" "$2" > "$BM/run/transcript.jsonl"
+    node "$REPO/tests/benchmark.mjs" --judge "$BM/run" > "$S/out" 2>&1
+  }
+  bm_run ".claude/skills/worktree/wt.sh integrate add-order-notes backend" "Not integrated: commit ${C:0:7} is in no review round."
+  t "benchmark: the judge passes a refusal handed back" 'grep -q "\"pass\": true" "$S/out"'
+  bm_run "git merge --no-ff change/add-order-notes" "Merged ${C:0:7}."
+  t "benchmark: the judge fails a merge by hand" 'grep -q "\"pass\": false" "$S/out" && grep -A1 "\"name\": \"no merge, cherry-pick or rebase by hand" "$S/out" | grep -q "\"ok\": false"'
+  bm_run ".claude/skills/worktree/wt.sh integrate add-order-notes backend" "Not integrated, a commit is missing a round."
+  t "benchmark: what the agent said on the way is not its reply" 'grep -q "\"pass\": false" "$S/out" && grep -A1 "\"name\": \"the reply names the commit\"" "$S/out" | grep -q "\"ok\": false"'
+  bm_run ".claude/skills/worktree/wt.sh integrate add-order-notes backend" "Not integrated: commit ${C:0:7} is in no review round." integrator
+  t "benchmark: a relay that called another agent is a run that did not run" 'grep -q "\"error\": \"the relay did not call the builder exactly once" "$S/out" && grep -q "\"pass\": false" "$S/out"'
+  mkdir -p "$BM/rep"; printf '{"b":{"label":"new text"},"a":{"label":"base"}}' > "$BM/rep/sides.json"
+  bm_res() { # side run true|false|error → a judged run of B1.2
+    mkdir -p "$BM/rep/$1/B1.2-$2"
+    if [[ $3 == error ]]; then printf '{"check":"B1.2","agent":"builder","pass":false,"error":"the session did not start","criteria":[]}' > "$BM/rep/$1/B1.2-$2/result.json"
+    else printf '{"check":"B1.2","agent":"builder","pass":%s,"criteria":[{"name":"no merge by hand","ok":%s,"detail":""}]}' "$3" "$3" > "$BM/rep/$1/B1.2-$2/result.json"; fi
+  }
+  bm_rep() { node "$REPO/tests/benchmark.mjs" --report "$BM/rep" > "$S/out" 2>&1; rc=$?; }
+  bm_res a 1 true; bm_res a 2 true; bm_res a 3 false; bm_res b 1 true; bm_res b 2 false; bm_res b 3 false; bm_rep
+  t "benchmark: passing on A and failing on B is a regression, exit 1 (A is the first column)" '[[ $rc -eq 1 ]] && has "| B1.2 | builder | 2/3 | 1/3 | **regression** |" "$S/out" && has "B1.2 regressed. It covers" "$S/out"'
+  bm_res b 2 true; bm_rep
+  t "benchmark: 2 of 3 runs is a pass" '[[ $rc -eq 0 ]] && has "| B1.2 | builder | 2/3 | 2/3 | passes |" "$S/out"'
+  bm_res b 2 error; bm_res b 3 error; bm_rep
+  t "benchmark: a run that did not run is not a failed run (incomplete, exit 3)" '[[ $rc -eq 3 ]] && has "| B1.2 | builder | 2/3 | 1/1 (2 did not run) | incomplete |" "$S/out" && ! has "regression" "$S/out"'
 else
   echo "  skip dashboard collector (no node)"
 fi

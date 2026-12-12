@@ -10,4 +10,6 @@ test-node: ; @d=$$(mktemp -d); AI_TEAM_NOTIFY_FILE=$$d/notify.json AI_TEAM_TOKEN
 dashboard: ; node dashboard/server.mjs --project $(TARGET) $(ARGS)
 hub:     ; node dashboard/server.mjs --hub $(HUB) $(ARGS)
 bench:   ; node scripts/bench-collect.mjs $(ARGS)
-.PHONY: install dry detect render export test test-node dashboard hub bench
+# real agents on planted projects, against a base ref: it costs tokens and runs only when the owner asks (docs/benchmark.md)
+benchmark: ; node tests/benchmark.mjs --a $(or $(BASE),$(error set BASE=<ref> to compare the working tree with)) $(ARGS)
+.PHONY: install dry detect render export test test-node dashboard hub bench benchmark

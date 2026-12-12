@@ -15,7 +15,7 @@ ai-team (a bash installer plus a Node dashboard that sets up a team of Claude Co
 - `lib/`: `detect.sh` (detector, read-only) and `render.sh` (template engine).
 - `templates/`: agents, skills and `project-context.md` with `{{...}}`.
 - `dashboard/`: dashboard and hub in Node, no dependencies.
-- `tests/`: `run.sh`, `fixtures.sh`, `*.test.mjs`.
+- `tests/`: `run.sh`, `fixtures.sh`, `*.test.mjs`; `benchmark.mjs` runs real agents and costs tokens (only when the owner asks).
 - `scripts/`: utilities (`export.sh`, `context-load.sh`).
 
 ## Docs (when to read)

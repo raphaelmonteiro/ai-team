@@ -66,6 +66,8 @@ A generated file you never edited is updated on its own. One you edited is kept,
 ├── project-context.md     the project sheet every agent reads first
 ├── agents/                the team, one Markdown file per agent
 ├── skills/                /team, /onboarding, /dream, /grill-me, the agents' protocols and the stack skills
+│                          (worktree/integrate.md, gate-and-commit/findings.md and team/resume.md are the
+│                          steps of one kind of round: an agent opens the file when that round comes)
 ├── commands/opsx/         the OpenSpec commands
 ├── settings.json          the hooks for the dashboard and /team
 └── ai-team/dashboard/     the dashboard

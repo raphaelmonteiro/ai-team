@@ -6,9 +6,8 @@ user-invocable: false
 
 # Gate, commit and push
 
-The path of a change up to the push, for the fronts that commit code; what is
-specific to your role is in your agent. The commits go to `change/<id>`, in
-the change's worktree (skill `worktree`).
+What is specific to your role is in your agent. The commits go to
+`change/<id>`, in the change's worktree (skill `worktree`).
 
 ## Fronts
 {{#if HAS_BACKEND}}
@@ -46,7 +45,6 @@ in `design.md` and in `.claude/ai-team.conf`.
 
 {{/if}}
 ## During the section
-- The gate runs inside the change's worktree.
 - Quick gate before the `[x]` of each task and each intermediate commit:
   every command with code 0.
 - E2E only filtered by the change's suite or scripts, never the full one
@@ -142,38 +140,19 @@ The working branch only gets a push at integration (skill `worktree`).
   orchestrator sends the merge to a verification round. Never rebase.
 
 ## Reviewer findings
-- Blocking `R<k>` addressed to you: its `Fix:` line is the direction, not
-  the whole job. Fix the defect the finding describes (call the `Reuse:` code
-  when there is one), in a new commit, and record the gate again, with the
-  same `FILTER`. Before the commit:
-  - **Test first.** A finding about behavior gets a unit test that fails on
-    the current code and passes after the fix; run it once before the fix to
-    see it fail. Cover the case the finding cites and the rule behind it, not
-    only the literal example. A finding with no behavior (name, file layout,
-    duplication, size) needs no new test.
-  - **Callers.** For each function, type or shared value you change, find
-    every caller and every other path that goes through it (`grep`), and
-    confirm their behavior stays the same: the tests that cover them still
-    pass, and a path with no test gets one when the change can reach it.
-  - **Same defect elsewhere.** The same mistake in another call site or a
-    sibling rule of the same requirement: fix it in the same commit and list
-    it in the reply. Anything else you notice goes in the reply, not in the
-    commit.
-  - **Never delete or weaken a test** that covers a spec scenario or a rule
-    to make the fix pass.
-  A `Fix:` you cannot apply as written, or one that would break a test,
-  another caller or a scenario: do not improvise a different approach;
-  return the finding with the reason so the orchestrator sends it back to
-  the reviewer. The reply lists, per `R<k>`: the test that failed before,
-  the callers checked and the other places fixed.
-- "Fix before archiving": new commit, filtered gate recorded again at the
-  new head and `<!-- applied: R<k> <sha> -->` in your section. The
-  orchestrator then asks the reviewer for one verification round of the
-  applied commits: nothing reaches the working branch without being read.
+A blocking `R<k>` addressed to you, or a "fix before archiving" item: read
+`.claude/skills/gate-and-commit/findings.md` before you touch the code and
+follow it. The finding's `Fix:` line is the direction, not the whole job; the
+fix is a new commit.
+**Never delete or weaken a test** that covers a spec scenario or a rule to make the fix pass.
+A `Fix:` you cannot apply as written, or one that would break a test,
+another caller or a scenario: do not improvise a different approach; return
+the finding with the reason. Anything else you notice goes in the reply, not
+in the commit.
 
 ## Ad-hoc task
 No change and no `tasks.md`: everything above applies, except the markers. Return
 in the reply the shas, the gate line (`<sha> lint=0 test=0 ...`) and the
 state of the four test levels. The
-integration takes the head the reviewer approved: `wt.sh integrate <slug>
+integration (skill `worktree`) takes the head the reviewer approved: `wt.sh integrate <slug>
 <front> --approved <sha>`; a commit after the review needs a new review.
