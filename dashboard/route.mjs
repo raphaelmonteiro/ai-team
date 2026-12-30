@@ -1,0 +1,19 @@
+// The addresses of the redesign (next.html): one page, the open view in the hash. Pure: next.html listens to the hash.
+//   #now (or nothing, or an anchor of the Now page) · #changes · #change=<id>[&tab=<tab>][&file=<path>]
+// What the redesign does not have yet opens the current dashboard, at "./".
+import { hashFor } from './ui.mjs';
+
+export const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['docs', 'Documents'], ['code', 'Code'], ['review', 'Review'], ['rounds', 'Rounds']];
+
+export function parseRoute(hash) {
+  const h = String(hash || '').replace(/^#/, '');
+  if (h === 'changes') return { page: 'changes' };
+  if (!h.startsWith('change=')) return { page: 'now' };
+  const q = new URLSearchParams(h), id = q.get('change'), tab = q.get('tab'), file = q.get('file');
+  if (!id) return { page: 'changes' };
+  const known = TABS.some(([k]) => k === tab) ? tab : 'overview';
+  return { page: 'change', id, tab: known, file: known === 'docs' && file ? file : null };
+}
+export const changeHref = (id, tab = 'overview', file = null) => `#change=${encodeURIComponent(id)}${tab !== 'overview' ? `&tab=${tab}` : ''}${file ? `&file=${encodeURIComponent(file)}` : ''}`;
+export const oldChangeHref = (id, task) => `./${hashFor('change', id, task)}`;
+export const oldAgentHref = (name) => `./${hashFor('agent', name)}`;

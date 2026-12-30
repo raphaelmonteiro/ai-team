@@ -1,8 +1,9 @@
 // The Now page of the redesign (next.html): what needs you, what is moving and what happened since you left, read
 // from the same /api/state as the main page. nowModel turns the state into plain data; the *Html functions draw it.
-// Pure: no DOM and no fetch; next.html wires the clicks. Links to what the redesign does not have yet (a change, an
-// agent, the full log) open the current dashboard, at "./".
-import { esc, fmtTime, fmtTok, fmtUsd, hashFor } from './ui.mjs';
+// Pure: no DOM and no fetch; page-now.mjs wires the clicks. statusOf, changeRow and rowHtml are also the rows of the
+// Changes page (changes.mjs) and the head of a change (change.mjs).
+import { esc, fmtTime, fmtTok, fmtUsd } from './ui.mjs';
+import { changeHref, oldAgentHref } from './route.mjs';
 import { FLOW_VERB, changeLabel, initials } from './render.mjs';
 import { eventsLog, sessionsNow } from './shell.mjs';
 
@@ -12,8 +13,6 @@ export function span(ms) {
   const m = Math.floor(Math.max(0, ms || 0) / 60000), h = Math.floor(m / 60);
   return h >= 48 ? `${Math.floor(h / 24)} days` : h ? `${h}h ${String(m % 60).padStart(2, '0')}min` : m ? `${m} min` : 'under 1 min';
 }
-export const changeHref = (id) => `./${hashFor('change', id)}`;
-const agentHref = (name) => `./${hashFor('agent', name)}`;
 
 // ---- the stage rail: seven bars; the fix rounds belong to Review and "Done" is the archive
 export const RAIL = [['spec', 'Spec'], ['approval', 'Approval'], ['build', 'Build'], ['review', 'Review'], ['validation', 'Validation'], ['integration', 'Integration'], ['done', 'Done']];
@@ -45,12 +44,12 @@ export function changeOf(state, p) {
   return (m && m.change) || null;
 }
 
-const verbOf = (c, a) => {
+export const verbOf = (c, a) => {
   const r = (c.runs || []).find((x) => x.id === a.runId) || {};
   return `${a.agent} is ${FLOW_VERB[r.flow] || 'working'}${r.task ? ` task ${r.task}` : ''}`;
 };
 // what a change is doing, in one word and one sentence
-function statusOf(c, asked, now) {
+export function statusOf(c, asked, now) {
   if (asked) return { kind: 'you', word: 'Waiting for you', text: asked.kind === 'permission' ? `${asked.agentType || 'the session'} asks for a permission.` : `${asked.agentType || 'the session'} asked a question.` };
   if (c.stuck) return { kind: 'stuck', word: 'Stuck', text: `${c.stuck.agent}: ${c.stuck.reason}`, copy: c.stuck.resume };
   if ((c.activeAgents || []).length) return { kind: 'working', word: 'Working', text: `${c.activeAgents.map((a) => verbOf(c, a)).join(', ')}.` };
@@ -62,6 +61,10 @@ function statusOf(c, asked, now) {
   const last = c.lastActivity ? ` Last activity ${span(now - c.lastActivity)} ago.` : '';
   return { kind: 'paused', word: 'Paused', text: `nobody is on it${w.text && w.text !== 'undefined' ? `, ${w.text}` : ''}.${last}`, copy: `/team resume ${c.id}` };
 }
+
+// one change as a row: s is its status (statusOf, or listStatus of the Changes page)
+export const changeRow = (c, s) => ({ id: c.id, label: changeLabel(c.id), ...s, rail: railOf(c), detail: stageDetail(c), proposal: (c.files || []).includes('proposal.md'),
+  time: c.durationMs, usd: c.usd, unpriced: (c.unpricedModels || []).length > 0, over: !!(c.budget && c.budget.over), last: c.lastActivity || 0 });
 
 export const FILTERS = [['all', 'All'], ['you', 'Waiting for you'], ['working', 'Working'], ['stuck', 'Stuck'], ['quiet', 'No signal'], ['blocked', 'Blocked'], ['paused', 'Paused']];
 const KIND_ORDER = Object.fromEntries(FILTERS.map(([k], i) => [k, i]));
@@ -81,7 +84,7 @@ export function nowModel(state, { now = Date.now(), seenAt = 0, team = null } = 
   for (const c of open) {
     const s = statusOf(c, askedBy.get(c.id), now);
     if (s.kind === 'paused' && (c.status === 'pending' || c.kind === 'adhoc')) { if (c.kind !== 'adhoc') idle++; continue; }
-    rows.push({ id: c.id, label: changeLabel(c.id), ...s, rail: railOf(c), detail: stageDetail(c), time: c.durationMs, usd: c.usd, unpriced: (c.unpricedModels || []).length > 0, over: !!(c.budget && c.budget.over), last: c.lastActivity || 0 });
+    rows.push(changeRow(c, s));
   }
   rows.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || b.last - a.last);
 
@@ -114,7 +117,7 @@ export function nowModel(state, { now = Date.now(), seenAt = 0, team = null } = 
     if (usd > 0 && (!top || usd > top.usd)) top = { id: c.id, usd, rounds: rs.length };
   }
   return {
-    decisions, inSession, resumes, need: decisions.length + inSession.length + resumes.length,
+    decisions, askedBy, inSession, resumes, need: decisions.length + inSession.length + resumes.length,
     rows, idle, agents, resting, sessions: sessions.length,
     since: { at: from || null, items: picked, total: fresh.length },
     today: { usd: days ? days.usd[days.usd.length - 1] : null, fresh: days ? days.fresh[days.fresh.length - 1] : null, top },
@@ -130,27 +133,29 @@ export function introHtml(m, now = Date.now()) {
   return `${parts.join(' and ')}.${left}`;
 }
 // a long id would make the button a paragraph: it shows the command, the tooltip and the copy carry the whole line
-const copyBtn = (text) => `<button type="button" class="nbtn small" data-copy="${esc(text)}" title="${esc(text)}">Copy <code>${esc(text.split(' ').slice(0, 2).join(' '))}</code></button>`;
+export const copyBtn = (text) => `<button type="button" class="nbtn small" data-copy="${esc(text)}" title="${esc(text)}">Copy <code>${esc(text.split(' ').slice(0, 2).join(' '))}</code></button>`;
 // what waits on you but is answered somewhere else: a question in a terminal, a change no session is asking about
 export function elsewhereHtml(m, now = Date.now()) {
   const row = (tag, id, meta, title, act) => `<article class="ncard slim"><div class="nmain"><div class="nmeta"><span class="tag you">${tag}</span>${id ? `<a class="mono" href="${esc(changeHref(id))}">${esc(changeLabel(id))}</a>` : ''}<span>${meta}</span></div><h3>${title}</h3></div><div class="nacts">${act}</div></article>`;
   return m.inSession.map((s) => row('Question in a session', s.change, `${esc(s.name)}${s.since ? ` · ${span(now - s.since)} ago` : ''}`, esc(s.question), `<p>Answer it in the session.</p>${copyBtn(`claude --resume ${s.sessionId}`)}`)).join('')
-    + m.resumes.map((r) => row(r.ask, r.id, r.ask === 'Approval' ? 'no session is asking now' : `stopped in ${r.rail.label}, no session is asking now`, esc(r.text[0].toUpperCase() + r.text.slice(1)), `<a class="nbtn small" href="${esc(changeHref(r.id))}">Read it</a>${copyBtn(r.copy)}`)).join('');
+    + m.resumes.map((r) => row(r.ask, r.id, r.ask === 'Approval' ? 'no session is asking now' : `stopped in ${r.rail.label}, no session is asking now`, esc(r.text[0].toUpperCase() + r.text.slice(1)), `<a class="nbtn small" href="${esc(r.ask === 'Approval' && r.proposal ? changeHref(r.id, 'docs', 'proposal.md') : changeHref(r.id))}">${r.ask === 'Approval' && r.proposal ? 'Read the proposal' : 'Open it'}</a>${copyBtn(r.copy)}`)).join('');
 }
 export function filtersHtml(m, cur) {
   const n = (k) => (k === 'all' ? m.rows.length : m.rows.filter((r) => r.kind === k).length);
   return FILTERS.filter(([k]) => k === 'all' || n(k)).map(([k, label]) => `<button type="button" class="chip" data-filter="${k}" aria-pressed="${k === cur}">${label} <span>${n(k)}</span></button>`).join('');
 }
-const railHtml = (rail, kind) => `<div class="rail ${kind}" role="img" aria-label="${rail.index ? `Stage ${rail.index} of ${RAIL.length}: ${rail.label}` : 'Stage unknown'}">${rail.bars.map((b) => `<i class="${b.state}" title="${b.label}${b.state === 'skipped' ? ' (skipped)' : ''}"></i>`).join('')}</div>`;
+export const railHtml = (rail, kind) => `<div class="rail ${kind}" role="img" aria-label="${rail.index ? `Stage ${rail.index} of ${RAIL.length}: ${rail.label}` : 'Stage unknown'}">${rail.bars.map((b) => `<i class="${b.state}" title="${b.label}${b.state === 'skipped' ? ' (skipped)' : ''}"></i>`).join('')}</div>`;
+export const costText = (r) => `${r.time ? span(r.time) : '—'} · ${fmtUsd(r.usd)}${r.unpriced ? '+' : ''}`;
+export const rowHtml = (r) => `<div class="nrow" data-row="${esc(r.id)}">
+    <div class="nmain"><div class="nid"><i class="ndot ${r.kind}" aria-hidden="true"></i><a class="mono" href="${esc(changeHref(r.id))}">${esc(r.label)}</a>${r.over ? '<span class="tag you">over budget</span>' : ''}</div>
+      <div class="ntext"><b class="${r.kind}">${r.word}</b>${r.text ? ` · ${esc(r.text)}` : ''}</div>${r.meta ? `<div class="ntext">${esc(r.meta)}</div>` : ''}${r.kind === 'stuck' ? `<div>${copyBtn(r.copy)}</div>` : ''}</div>
+    <div class="nstage">${railHtml(r.rail, r.kind)}<div class="nfoot"><span><b>${r.rail.label}</b>${r.detail ? ` · ${esc(r.detail)}` : ''}</span><span class="mono">${costText(r)}</span></div></div></div>`;
 export function rowsHtml(m, cur = 'all') {
   const rows = m.rows.filter((r) => cur === 'all' || r.kind === cur);
   if (!rows.length) return '<p class="nempty">No change is open. Describe one above, or start it in the terminal with <code>/team</code>.</p>';
-  return `<div class="nlist">${rows.map((r) => `<div class="nrow" data-row="${esc(r.id)}">
-    <div class="nmain"><div class="nid"><i class="ndot ${r.kind}" aria-hidden="true"></i><a class="mono" href="${esc(changeHref(r.id))}">${esc(r.label)}</a>${r.over ? '<span class="tag you">over budget</span>' : ''}</div>
-      <div class="ntext"><b class="${r.kind}">${r.word}</b> · ${esc(r.text)}</div>${r.kind === 'stuck' ? `<div>${copyBtn(r.copy)}</div>` : ''}</div>
-    <div class="nstage">${railHtml(r.rail, r.kind)}<div class="nfoot"><span><b>${r.rail.label}</b>${r.detail ? ` · ${esc(r.detail)}` : ''}</span><span class="mono">${r.time ? span(r.time) : '—'} · ${fmtUsd(r.usd)}${r.unpriced ? '+' : ''}</span></div></div></div>`).join('')}</div>`;
+  return `<div class="nlist">${rows.map(rowHtml).join('')}</div>`;
 }
-export const rowsNote = (m) => `Each bar is a stage: ${RAIL.map(([, l]) => l).join(', ')}. The fixes stay inside Review. ${m.idle ? `${plural(m.idle, 'change')} not started. ` : ''}<a href="./">Every change, done ones included</a>`;
+export const rowsNote = (m) => `Each bar is a stage: ${RAIL.map(([, l]) => l).join(', ')}. The fixes stay inside Review. ${m.idle ? `${plural(m.idle, 'change')} not started. ` : ''}<a href="#changes">Every change, done ones included</a>`;
 const LEVEL = { bad: 'stuck', warn: 'you', ok: 'done', info: 'working' };
 export function sinceHtml(m) {
   if (!m.since.items.length) return '<p class="nempty">Nothing new since then.</p>';
@@ -158,7 +163,7 @@ export function sinceHtml(m) {
 }
 export const sinceNote = (m, now = Date.now()) => [m.since.at ? `${span(now - m.since.at)} ago` : null, m.since.total ? `${m.since.items.length} of ${plural(m.since.total, 'event')}` : null].filter(Boolean).join(' · ');
 export function agentsHtml(m) {
-  const list = m.agents.map((a) => `<div class="nagent"><span class="nava ${a.kind}" aria-hidden="true">${esc(initials(a.name))}</span><div><a href="${esc(agentHref(a.name))}">${esc(a.name)}</a> <span class="${a.kind}">${a.word}</span><p>${esc(a.doing)}</p></div></div>`).join('');
+  const list = m.agents.map((a) => `<div class="nagent"><span class="nava ${a.kind}" aria-hidden="true">${esc(initials(a.name))}</span><div><a href="${esc(oldAgentHref(a.name))}">${esc(a.name)}</a> <span class="${a.kind}">${a.word}</span><p>${esc(a.doing)}</p></div></div>`).join('');
   return `${list}<p>${m.resting.length ? `Idle: ${m.resting.map(esc).join(', ')}. ` : ''}<a href="./">${plural(m.sessions, 'open session')}</a></p>`;
 }
 export function todayHtml(m) {
