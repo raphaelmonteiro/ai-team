@@ -60,6 +60,8 @@ import { readConf } from './conf.mjs';
 import { loadToken, gate, authorized } from './auth.mjs';
 import { publicView, updateConfig, loadConfig as loadNotify, notify, EVENTS as NOTIFY_EVENTS } from './notify.mjs';
 import { VERSION } from './version.mjs';
+import { hubNow } from './projects.mjs';
+import { listPending } from './ask.mjs';
 import { readTail } from './tail.mjs';
 import { availability as sessionsAvailable, ask as askSession, start as startSession, send as sendSession, stop as stopSession, dismiss as dismissAsk, SESSION_RE } from './launch.mjs';
 
@@ -238,7 +240,7 @@ function serveProject(ctx, sub, req, res, prefix = '') {
   if (sub === '/next') { sendText(res, req, 'text/html', fs.readFileSync(path.join(here, 'next.html'))); return true; }
   if (isModule(sub, 'index.html') || isModule(sub, 'next.html')) { sendText(res, req, 'text/javascript', fs.readFileSync(path.join(here, sub.slice(1)))); return true; }
   if (sub === '/api/health') { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(healthOf())); return true; }
-  if (sub === '/ui.css') { sendText(res, req, 'text/css', fs.readFileSync(path.join(here, 'ui.css'))); return true; }
+  if (sub === '/ui.css' || sub === '/next.css') { sendText(res, req, 'text/css', fs.readFileSync(path.join(here, sub.slice(1)))); return true; }
   // the Team page only needs who is running now, not the whole state
   if (sub === '/api/running') {
     let running = [];
@@ -280,22 +282,26 @@ const hub = { mtime: -1, data: { teams: [], warnings: [] }, error: null };
 const contexts = new Map();    // id → context (only projects already opened)
 const summaries = new Map();   // id → { at, dir, data }
 const SUMMARY_TTL = 20e3;
-// cost per day of each project (hub cards' sparkline): the project's full state, computed in the background one
-// project at a time and kept ACTIVITY_TTL, so /api/hub never waits for it
-const activity = new Map();   // id → { at, dir, days }
-const ACTIVITY_TTL = 10 * 60e3;
+// cost per day of each project (hub cards' sparkline) and what needs the person there (hubNow): from the project's
+// full state, computed in the background one project at a time, so /api/hub never waits for it. Read again when the
+// project moved (a decision came or went, a file changed), each minute while it is active (a silent agent is only
+// time passing) and at the latest after ACTIVITY_TTL
+const activity = new Map();   // id → { at, dir, sig, days, now }
+const ACTIVITY_TTL = 10 * 60e3, ACTIVE_TTL = 60e3;
+const moved = (p) => { let ids = []; try { ids = listPending(p.dir).map((x) => `${x.id}${x.expired ? ':x' : ''}`); } catch { /* unreadable: the clock covers it */ } return `${p.lastActivity || 0}|${ids.join()}`; };
 let filling = false;
 function fillActivity(projects) {
   if (filling) return;
   const now = Date.now();
-  const stale = projects.filter((p) => { const a = activity.get(p.id); return (!a || a.dir !== p.dir || now - a.at > ACTIVITY_TTL) && fs.existsSync(p.dir); });
+  const stale = projects.filter((p) => { const a = activity.get(p.id); return p.exists && (!a || a.dir !== p.dir || a.sig !== moved(p) || now - a.at > (p.active ? ACTIVE_TTL : ACTIVITY_TTL)); });
   if (!stale.length) return;
   filling = true;
   const next = () => {
     const p = stale.shift();
     if (!p) { filling = false; return; }
-    try { const ctx = contextOf(p.id); if (ctx) { const st = JSON.parse(ctx.snapshot()); activity.set(p.id, { at: Date.now(), dir: p.dir, days: (st.activity && st.activity.days) || null }); } }
-    catch { activity.set(p.id, { at: Date.now(), dir: p.dir, days: null }); }
+    const sig = moved(p);
+    try { const ctx = contextOf(p.id); if (ctx) { const st = JSON.parse(ctx.snapshot()); activity.set(p.id, { at: Date.now(), dir: p.dir, sig, days: (st.activity && st.activity.days) || null, now: hubNow(st) }); } }
+    catch { activity.set(p.id, { at: Date.now(), dir: p.dir, sig, days: null, now: null }); }
     setTimeout(next, 50).unref?.();
   };
   setTimeout(next, 0).unref?.();
@@ -328,9 +334,9 @@ function hubState() {
     if (!s || s.dir !== p.dir || now - s.at > SUMMARY_TTL) { s = { at: now, dir: p.dir, data: projectSummary({ dir: p.dir, claudeDir, staleMin, now }) }; summaries.set(p.id, s); }
     const ctx = contexts.get(p.id);
     const a = activity.get(p.id);
-    return { ...p, ...s.data, live: !!(ctx && ctx.live), viewers: ctx ? ctx.clients : 0, activity: a && a.dir === p.dir ? a.days : null };
+    return { ...p, ...s.data, live: !!(ctx && ctx.live), viewers: ctx ? ctx.clients : 0, activity: a && a.dir === p.dir ? a.days : null, now: a && a.dir === p.dir ? a.now : null, read: !!(a && a.dir === p.dir) };
   }) }));
-  fillActivity(data.teams.flatMap((t) => t.projects));
+  fillActivity(teams.flatMap((t) => t.projects));
   // a registered folder that no longer exists: said on the page, removed with `hub.mjs prune` (or `remove <id>`)
   const gone = missingProjects(data).map((g) => `${g.team}/${g.id}: folder not found (${g.dir}); remove it with: node dashboard/hub.mjs prune`);
   return { generatedAt: now, hubFile, staleMin, error, warnings: [...data.warnings, ...gone], teams };
@@ -369,8 +375,9 @@ function handle(req, res) {
   }
   if (single) { if (!serveProject(single, p, req, res)) notFound(res); return; }
   if (p === '/' || p === '/index.html' || /^\/t\/[a-z0-9-]+(\/[a-z0-9-]+)?\/?$/.test(p)) { sendText(res, req, 'text/html', fs.readFileSync(path.join(here, 'hub.html'))); return; }
-  if (p === '/ui.css') { sendText(res, req, 'text/css', fs.readFileSync(path.join(here, 'ui.css'))); return; }
-  if (isModule(p, 'hub.html')) { sendText(res, req, 'text/javascript', fs.readFileSync(path.join(here, p.slice(1)))); return; }
+  if (p === '/next') { sendText(res, req, 'text/html', fs.readFileSync(path.join(here, 'hub-next.html'))); return; }
+  if (p === '/ui.css' || p === '/next.css') { sendText(res, req, 'text/css', fs.readFileSync(path.join(here, p.slice(1)))); return; }
+  if (isModule(p, 'hub.html') || isModule(p, 'hub-next.html')) { sendText(res, req, 'text/javascript', fs.readFileSync(path.join(here, p.slice(1)))); return; }
   if (p === '/api/hub') {
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify(hubState())); return;
