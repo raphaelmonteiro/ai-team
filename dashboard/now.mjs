@@ -68,7 +68,7 @@ export const changeRow = (c, s) => ({ id: c.id, label: changeLabel(c.id), ...s, 
 
 export const FILTERS = [['all', 'All'], ['you', 'Waiting for you'], ['working', 'Working'], ['stuck', 'Stuck'], ['quiet', 'No signal'], ['blocked', 'Blocked'], ['paused', 'Paused']];
 const KIND_ORDER = Object.fromEntries(FILTERS.map(([k], i) => [k, i]));
-// the events worth a line here; the full log stays one click away
+// the events worth a line here; the full log is the Activity page
 const MATTERS = new Set(['stuck', 'round_failed', 'round_interrupted', 'budget', 'decision', 'stage']);
 const SINCE_MAX = 6;
 
@@ -156,7 +156,7 @@ export function rowsHtml(m, cur = 'all') {
   return `<div class="nlist">${rows.map(rowHtml).join('')}</div>`;
 }
 export const rowsNote = (m) => `Each bar is a stage: ${RAIL.map(([, l]) => l).join(', ')}. The fixes stay inside Review. ${m.idle ? `${plural(m.idle, 'change')} not started. ` : ''}<a href="#changes">Every change, done ones included</a>`;
-const LEVEL = { bad: 'stuck', warn: 'you', ok: 'done', info: 'working' };
+export const LEVEL = { bad: 'stuck', warn: 'you', ok: 'done', info: 'working' };
 export function sinceHtml(m) {
   if (!m.since.items.length) return '<p class="nempty">Nothing new since then.</p>';
   return `<ol class="nlog">${m.since.items.map((e) => `<li><time class="mono">${esc(fmtTime(e.ts))}</time><i class="ndot ${LEVEL[e.level] || 'working'}" aria-hidden="true"></i><span>${e.change ? `<a class="mono" href="${esc(changeHref(e.change))}">${esc(changeLabel(e.change))}</a> · ` : ''}${esc(e.text)}</span></li>`).join('')}</ol>`;

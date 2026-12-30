@@ -95,6 +95,9 @@
   .nusd { font-size: 26px; line-height: 1.2; color: var(--ink2); }
   /* the list of changes */
   .dim { color: var(--muted); } .ltools { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; } .ltools input { flex: 1 1 260px; width: auto; max-width: 420px; } .ltools label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; } .ltools select { width: auto; }
+  /* activity */
+  #alog section + section, #alog section + .nempty { margin-top: 28px; } #alog .nlog time { min-width: 44px; } #alog .seen > span { color: var(--muted); } #atools label { min-width: 0; max-width: 100%; } #achange { min-width: 0; max-width: 340px; }
+  .nlog .leftmark { font-size: 12.5px; color: var(--warn); gap: 12px; align-items: center; } .leftmark::after { content: ''; flex: 1; border-top: 1px solid var(--line2); }
   /* one change */
   .crumb { font-size: 13px; margin-bottom: -12px; } #cp-head h1 { font-size: 24px; overflow-wrap: anywhere; } .cphead { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: space-between; margin-top: 10px; } .cphead .ntext { flex: 1 1 320px; font-size: 15px; } .cphead .ndot { display: inline-block; margin-right: 4px; }
   .cpneeds > :empty { display: none; } #cp-cards:not(:empty) + #cp-need:not(:empty) { margin-top: 12px; } .cpneeds:not(:has(#cp-cards > *, #cp-need > *, .said:not(:empty))) { display: none; }
@@ -117,7 +120,7 @@
   .round .rmain { flex: 1 1 280px; min-width: 0; color: var(--ink2); overflow-wrap: anywhere; } .round .rnum { text-align: right; font-size: 12.5px; } .round summary .ndot { align-self: center; } .rbody { padding: 4px 16px 16px 38px; } .rbody > * + * { margin-top: 8px; } .rbody h3 { font-size: 13px; color: var(--muted); font-weight: 500; }
   @media (max-width: 900px) { .board { grid-template-columns: minmax(0, 1fr); } .doclist { position: static; flex: 1 1 100%; flex-flow: row wrap; } }
   @media (max-width: 720px) {
-    header { padding: 10px 16px; position: static; } header .acts { display: contents; } .brand { flex: 1; } .link { order: 1; } .topnav { order: 2; width: 100%; overflow-x: auto; } #palbtn { order: 3; } #palkey { display: none; } .away { order: 4; margin-left: auto; }
+    header { padding: 10px 16px; position: static; } header .acts { display: contents; } .brand { flex: 1; } .link { order: 1; } .topnav { order: 2; width: 100%; overflow-x: auto; } .topnav a { padding: 6px 9px; } #palbtn { order: 3; } #palkey { display: none; } .away { order: 4; margin-left: auto; }
     main { padding: 24px 16px 48px; gap: 32px; } main h1 { font-size: 25px; } .strip-off { padding: 8px 16px; } .nacts { flex: 1 1 100%; } .ncard, .nrow { padding: 14px 16px; } .nstage { flex: 1 1 100%; } .askbox .nbtn { flex: 1 1 auto; } .nfield { font-size: 16px; }
     .stages li { grid-template-columns: 1fr auto; } .stages .dim { grid-column: 1 / -1; } .stages .dim:empty { display: none; } .rbody { padding-left: 16px; } #cp-head h1 { font-size: 20px; } .round summary { gap: 4px 10px; } .round .rmain { flex: 1 1 200px; } .round .rnum { flex: 1 1 100%; text-align: left; padding-left: 36px; }
   }
@@ -129,7 +132,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header>
   <div class="brand"><span class="logo" aria-hidden="true">&gt;_</span><b id="proj">ai-team</b><a id="tohub" href="/" hidden>All projects</a></div>
-  <nav class="topnav" aria-label="Pages"><a href="#now" data-page="now">Now<span class="cnt" id="cnt" hidden></span></a><a href="#changes" data-page="changes">Changes</a><a href="./#team">Team</a><a href="./#settings">Settings</a></nav>
+  <nav class="topnav" aria-label="Pages"><a href="#now" data-page="now">Now<span class="cnt" id="cnt" hidden></span></a><a href="#changes" data-page="changes">Changes</a><a href="#activity" data-page="activity">Activity</a><a href="./#team">Team</a><a href="./#settings">Settings</a></nav>
   <div class="acts">
     <button type="button" class="btn" id="palbtn">Search <span class="kbd" id="palkey">⌘K</span></button>
     <button type="button" class="away" id="away" role="switch" aria-checked="false" title="When on, questions at the end of a turn also come here and to your phone"><i aria-hidden="true"></i>Away</button>
@@ -151,7 +154,7 @@
     </section>
     <section id="needs" aria-labelledby="h-needs"><h2 class="you" id="h-needs" tabindex="-1">Needs you</h2><p class="said" id="said" aria-live="polite"></p><div id="cards"></div><div id="elsewhere"></div><p class="nempty" id="clear" hidden>All clear. Permissions and questions from the agents show up here, and on your phone when Away is on.</p></section>
     <section aria-labelledby="h-moving"><div class="hrow"><h2 id="h-moving">Moving now</h2><div class="chips" id="filters" role="group" aria-label="Filter the changes"></div></div><div id="rows"></div><p class="hint" id="rowsnote"></p></section>
-    <section id="since" aria-labelledby="h-since"><div class="hrow"><h2 id="h-since">Since you left</h2><span><span id="sincenote"></span> <button type="button" class="quietbtn" id="seen" hidden>Mark as seen</button></span></div><div id="log"></div></section>
+    <section id="since" aria-labelledby="h-since"><div class="hrow"><h2 id="h-since">Since you left</h2><span><span id="sincenote"></span> <button type="button" class="quietbtn" id="seen" hidden>Mark as seen</button> <a href="#activity">All activity</a></span></div><div id="log"></div></section>
   </div>
   <aside>
     <section aria-labelledby="h-agents"><h2 id="h-agents">Agents</h2><div id="agents"></div></section>
@@ -163,6 +166,12 @@
     <div class="ltools" id="ltools"><input type="search" class="nfield" id="lq" aria-label="Search the changes by name" placeholder="Search by name" autocomplete="off"><label>Order <select class="nfield" id="lsort"></select></label><span class="dim" id="lcount" role="status"></span></div>
     <div class="chips" id="lfilters" role="group" aria-label="Filter the changes"></div>
     <div id="list"></div>
+  </div>
+  <div class="page one" id="page-activity" hidden>
+    <div><h1 tabindex="-1">Activity</h1><p class="intro"><span id="aintro"></span> <button type="button" class="quietbtn" id="aseen" hidden>Mark as seen</button></p></div>
+    <div class="ltools" id="atools"><input type="search" class="nfield" id="aq" aria-label="Search the events" placeholder="Search by text, agent or change" autocomplete="off"><label>Change <select class="nfield" id="achange"></select></label></div>
+    <div class="chips" id="atypes" role="group" aria-label="Filter the events by type"></div>
+    <div id="alog"></div>
   </div>
   <div class="page one" id="page-change" hidden>
     <p class="crumb"><a href="#changes">Changes</a></p>
@@ -186,6 +195,7 @@ import { $, post, put } from './dom.mjs';
 import { loadTeam, mountNow } from './page-now.mjs';
 import { mountChanges } from './page-changes.mjs';
 import { mountChange } from './page-change.mjs';
+import { mountActivity } from './page-activity.mjs';
 
 let state = null, model = null, team = null, names = new Map(), route = parseRoute(location.hash), live = false, offline = false;
 const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -193,9 +203,9 @@ if (!mac) $('#palkey').textContent = 'Ctrl K';
 $('#tohub').hidden = !/^\/p\/[^/]+\//.test(location.pathname);
 
 const ctx = { state: () => state, model: () => model, names: () => names, route: () => route, refresh, render };
-const pages = { now: mountNow(ctx), changes: mountChanges(ctx), change: mountChange(ctx) };
+const pages = { now: mountNow(ctx), changes: mountChanges(ctx), change: mountChange(ctx), activity: mountActivity(ctx) };
 
-// ---- pages: Now and Changes come back where they were left; a change opens at its top, another tab of it stays
+// ---- pages: Now, Changes and Activity come back where they were left; a change opens at its top, another tab of it stays
 const places = new Map();
 const keepPlace = () => places.set(route.page, scrollY);
 document.addEventListener('click', (e) => { if (e.target.closest('a[href^="#"]')) keepPlace(); }, true);
@@ -254,12 +264,12 @@ async function toggleAway() {
 }
 $('#away').addEventListener('click', toggleAway);
 
-const HERE = { palette: null, next: 'next card or row', prev: 'previous card or row', allow: null, deny: null, filter: 'search the changes', back: 'from a change, back to the list', help: null };
+const HERE = { palette: null, next: 'next card or row', prev: 'previous card or row', allow: null, deny: null, filter: 'search the changes, or the events in Activity', back: 'from a change, back to the list', help: null };
 const KEYS_HERE = KEYMAP.filter((k) => k.id in HERE).map((k) => ({ ...k, help: HERE[k.id] || k.help }));
 const SHORTCUTS = helpRows(mac, KEYS_HERE).slice(0, KEYS_HERE.length);
 const go = (href) => () => { if (href.startsWith('#')) keepPlace(); location.href = href; };
 const palette = mountPalette(() => {
-  const all = [{ group: 'Pages', label: 'Go to Now', run: go('#now') }, { group: 'Pages', label: 'Go to Changes', run: go('#changes') }, ...baseCommands({ 'the current dashboard': './', Team: './#team', Settings: './#settings' })];
+  const all = [{ group: 'Pages', label: 'Go to Now', run: go('#now') }, { group: 'Pages', label: 'Go to Changes', run: go('#changes') }, { group: 'Pages', label: 'Go to Activity', run: go('#activity') }, ...baseCommands({ 'the current dashboard': './', Team: './#team', Settings: './#settings' })];
   if (!state || state.error) return all;
   return [...state.changes.filter((c) => c.kind !== 'no-change').map((c) => ({ group: 'Changes', label: c.title || c.id, hint: c.status, run: go(changeHref(c.id)) })),
     ...state.agents.map((a) => ({ group: 'Agents', label: a.agent, run: go(oldAgentHref(a.agent)) })),
@@ -277,7 +287,7 @@ function moveFocus(step) {
 }
 const decideFocused = (act) => { const card = document.activeElement.closest('.ncard'); if (!card || !$(`[data-act="${act}"]`, card)) return false; pages[route.page].decide(card, act); };
 const ACTIONS = { next: () => moveFocus(1), prev: () => moveFocus(-1), allow: () => decideFocused('allow'), deny: () => decideFocused('deny'), help: () => palette.help(SHORTCUTS),
-  filter: () => { if (route.page !== 'changes') { go('#changes')(); setTimeout(() => pages.changes.search()); } else pages.changes.search(); },
+  filter: () => { const here = pages[route.page].search; if (here) here(); else { go('#changes')(); setTimeout(() => pages.changes.search()); } },
   back: () => { if (route.page !== 'change') return false; go('#changes')(); } };
 document.addEventListener('keydown', (e) => {
   const hit = matchKey(e, { mac, typing: typing(e), paletteOpen: palette.isOpen(), modalOpen: false, inTab: false, inDecision: !!document.activeElement.closest('.ncard') }, KEYS_HERE);
