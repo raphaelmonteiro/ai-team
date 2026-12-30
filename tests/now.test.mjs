@@ -50,7 +50,7 @@ const busy = st({
   const h = rowsHtml(m); assert.match(h, /reviewer is reviewing/); assert.match(h, /round 2/); assert.match(h, /5 of 7 tasks/); assert.match(h, /API error &lt;500&gt;/); assert.match(h, /data-copy="\/team resume add-b"/);
   assert.match(h, /Stage 4 of 7: Review/, 'the rail reads as text'); assert.match(h, /3 days ago/);
   assert.doesNotMatch(rowsHtml(m, 'stuck'), /add-c/); assert.match(filtersHtml(m, 'stuck'), /data-filter="stuck" aria-pressed="true"/); assert.doesNotMatch(filtersHtml(m, 'all'), /No signal/, 'no filter for what is not there');
-  assert.match(elsewhereHtml(m, now), />Approval<[\s\S]*href="\.\/#change=add-d"[\s\S]*data-copy="\/team resume add-d"/); assert.doesNotMatch(elsewhereHtml(m, now), /add-a/, 'its card is already there');
+  assert.match(elsewhereHtml(m, now), />Approval<[\s\S]*href="#change=add-d"[\s\S]*data-copy="\/team resume add-d"/, "the change opens in the redesign"); assert.doesNotMatch(elsewhereHtml(m, now), /add-a/, 'its card is already there');
   assert.deepEqual(m.since.items.map((e) => e.text), ['stopped <b>'], 'only what matters, only since you left'); assert.equal(m.since.total, 2); assert.match(sinceHtml(m), /stopped &lt;b&gt;/);
   assert.equal(nowModel(busy, { now, seenAt: now }).since.total, 0, 'marked as seen');
   assert.deepEqual(m.today.top, { id: 'add-c', usd: 5, rounds: 1 }); assert.match(todayHtml(m), /add-c/);

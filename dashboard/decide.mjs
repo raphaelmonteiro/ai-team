@@ -1,9 +1,10 @@
 // The decision cards of the redesign (next.html): a permission, a round of questions, an end-of-turn question, and
 // the same three read-only once the hook stopped waiting. cardHtml draws one; answerBody turns what was picked into
-// the body of POST api/answer (the same contract as the main page's cards). Pure: next.html reads the form.
+// the body of POST api/answer (the same contract as the main page's cards). Pure: dom.mjs reads the form.
 import { esc, fmtTime, mdToHtml } from './ui.mjs';
 import { changeLabel } from './render.mjs';
-import { changeHref, plural, span } from './now.mjs';
+import { changeHref } from './route.mjs';
+import { plural, span } from './now.mjs';
 
 // what tells one drawn card from the next: read-only after its wait, and the context once the hook has read it
 export const cardSig = (p) => `${p.id}${p.expired ? ':x' : ''}${p.context ? ':c' : ''}`;

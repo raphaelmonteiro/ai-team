@@ -9,7 +9,7 @@
 //
 // Project routes (at the root, or under /p/<id>/ in the hub):
 //        /            dashboard (index.html)
-//        /next        the redesign, next to the current page (next.html): the Now page, on the same routes
+//        /next        the redesign, next to the current page (next.html): Now, the changes and each change, on the same routes
 //        /api/tail    ?run=<id>&after=<offset>[&bytes=<n>]: the latest steps of a run from its transcript (tail.mjs; OUTPUT panel,
 //                     a session's conversation; `bytes` reads more of the end of the file the first time)
 //        /api/state   state as JSON (collect.mjs); `pending` = decisions waiting for an answer (ask.mjs).
