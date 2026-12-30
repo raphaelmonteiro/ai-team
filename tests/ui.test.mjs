@@ -75,7 +75,7 @@ assert.match(css, /\[data-theme="fallout"\]\[data-crt\] body::before \{[^}]*tran
 assert.equal((sprite().match(/<g transform='translate\(\d+\)'>/g) || []).length, 25, 'mascot: 25 frames');
 assert.doesNotMatch(symbol(), /#1aff80|#06120a|class='[bil]'/, 'mascot: no fixed color in the symbol, the page paints it');
 const pageCss = fs.readFileSync(new URL('../dashboard/index.html', import.meta.url), 'utf8');
-for (const page of ['index.html', 'hub.html']) {
+for (const page of ['index.html', 'next.html', 'hub.html']) {
   const html = fs.readFileSync(new URL(`../dashboard/${page}`, import.meta.url), 'utf8');
   assert.ok(html.includes(symbol()), `${page}: the mascot is the output of scripts/mascot.mjs --symbol (paste it again)`);
   const walker = html.indexOf("localStorage.getItem('ai-team:walker')");
@@ -98,12 +98,12 @@ for (const [, w, h] of boxes) assert.equal(Number(w) * 5, Number(h) * 4, `the wa
 // the favicon, in every theme and on every page (dashboard, hub, sign-in): the dev from the chest up, inline (nothing
 // fetched), the SVG exactly what scripts/mascot.mjs --favicon-url makes, a PNG for browsers without SVG icons
 assert.match(favicon(), /^<svg [^>]*viewBox='0 0 32 32'/, 'favicon: a 32x32 square');
-for (const file of ['index.html', 'hub.html', 'auth.mjs']) {
+for (const file of ['index.html', 'next.html', 'hub.html', 'auth.mjs']) {
   const src = fs.readFileSync(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
   assert.ok(src.includes(`<link rel="icon" type="image/svg+xml" href="${faviconUrl()}">`), `${file}: the favicon is the output of scripts/mascot.mjs --favicon-url (paste it again)`);
   assert.match(src, /<link rel="icon" type="image\/png" sizes="64x64" href="data:image\/png;base64,[A-Za-z0-9+/=]+"><link rel="icon" type="image\/svg\+xml"/, `${file}: a PNG icon first, the SVG last`);
 }
-for (const page of ['index.html', 'hub.html']) {
+for (const page of ['index.html', 'next.html', 'hub.html']) {
   const html = fs.readFileSync(new URL(`../dashboard/${page}`, import.meta.url), 'utf8');
   const theme = html.indexOf("localStorage.getItem('ai-team:theme')"), link = html.indexOf('ui.css');
   assert.ok(theme > 0 && theme < link, `${page}: theme applied before ui.css`);

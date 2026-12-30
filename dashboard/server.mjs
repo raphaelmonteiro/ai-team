@@ -9,6 +9,7 @@
 //
 // Project routes (at the root, or under /p/<id>/ in the hub):
 //        /            dashboard (index.html)
+//        /next        the redesign, next to the current page (next.html): the Now page, on the same routes
 //        /api/tail    ?run=<id>&after=<offset>[&bytes=<n>]: the latest steps of a run from its transcript (tail.mjs; OUTPUT panel,
 //                     a session's conversation; `bytes` reads more of the end of the file the first time)
 //        /api/state   state as JSON (collect.mjs); `pending` = decisions waiting for an answer (ask.mjs).
@@ -25,7 +26,7 @@
 //        /api/conf    GET: the editable ai-team.conf keys; POST { changes }: save and re-render; /api/conf/preview POST { changes }:
 //                     the files a change would rewrite; /api/conf/undo POST: the previous conf back (conf-edit.mjs)
 //        /feed.mjs, /ui.mjs, /shell.mjs, /views.mjs, /mobile.mjs, /render.mjs, /overview.mjs, /changetab.mjs, /keys.mjs, /uistate.mjs
-//                     browser modules of the page: what index.html imports, followed (nothing else under dashboard/)
+//                     browser modules of the page: what index.html and next.html import, followed (nothing else under dashboard/)
 //        /team        redirects to the main page's Team tab (./#team)
 //        /api/team    agents from .claude/agents/*.md (frontmatter) + public keys of ai-team.conf
 //        /changes/<id>/<file>.md  a change's .md (proposal, tasks, design, review-report, validation-report, specs/**; text/plain)
@@ -234,7 +235,8 @@ function serveProject(ctx, sub, req, res, prefix = '') {
     return true;
   }
   if (sub === '/' || sub === '/index.html') { sendText(res, req, 'text/html', fs.readFileSync(path.join(here, 'index.html'))); return true; }
-  if (isModule(sub, 'index.html')) { sendText(res, req, 'text/javascript', fs.readFileSync(path.join(here, sub.slice(1)))); return true; }
+  if (sub === '/next') { sendText(res, req, 'text/html', fs.readFileSync(path.join(here, 'next.html'))); return true; }
+  if (isModule(sub, 'index.html') || isModule(sub, 'next.html')) { sendText(res, req, 'text/javascript', fs.readFileSync(path.join(here, sub.slice(1)))); return true; }
   if (sub === '/api/health') { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(healthOf())); return true; }
   if (sub === '/ui.css') { sendText(res, req, 'text/css', fs.readFileSync(path.join(here, 'ui.css'))); return true; }
   // the Team page only needs who is running now, not the whole state
