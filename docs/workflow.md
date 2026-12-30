@@ -61,7 +61,7 @@ The orchestrator delegates to the front's owner with `Ad-hoc task: <slug>` on th
 |---|---|---|
 | Plan | spec-writer | `proposal.md`, the specs with their scenarios, `tasks.md` |
 | Approve | you | The go-ahead |
-| Build | builder, integrator | Commits on `change/<id>`, with the gate passing, and `design.md` with the API contract |
+| Build | builder, integrator | Commits on `change/<id>`, with the gate passing when the section closes, and `design.md` with the API contract |
 | Review | reviewer | `review-report.md`: `APPROVED` or `CHANGES REQUESTED` |
 | Validate | validator | `validation-report.md` |
 | Integrate | each dev | `change/<id>` merged into your working branch, gate, push |
@@ -134,7 +134,7 @@ Each agent's model and effort are fixed in its file (`model:`, `effort:`), so th
 
 ## Worktrees
 
-Each change is built on its own branch, `change/<id>`, in a git worktree under `.claude/worktrees/`. Your checkout stays on your working branch, free for you. Once the change passes review and testing, the dev merges it into your branch, runs the gate, pushes and removes the worktree. The merge goes through `wt.sh integrate`, which first checks that what it is about to merge is what was reviewed, gated and validated.
+Each change is built on its own branch, `change/<id>`, in a git worktree under `.claude/worktrees/`. Your checkout stays on your working branch, free for you. Once the change passes review and testing, the dev merges it into your branch, runs the gate if the merge produced code the gate has not seen, pushes and removes the worktree. The merge goes through `wt.sh integrate`, which first checks that what it is about to merge is what was reviewed, gated and validated.
 
 <details>
 <summary>The <code>wt.sh</code> script and the edge cases</summary>
@@ -142,6 +142,8 @@ Each change is built on its own branch, `change/<id>`, in a git worktree under `
 The dev opens the worktree in the first round with `.claude/skills/worktree/wt.sh open <id> <front>` and reuses it in the next ones. A package with its own git repo gets one worktree per repo (`<id>-backend/`, `<id>-frontend/`). The OpenSpec files (`tasks.md`, `design.md`, reports) stay in the main checkout, where the orchestrator and the dashboard read them.
 
 `wt.sh integrate` does a `merge --no-ff` into the main checkout's working branch, and `wt.sh close <id> <front>` removes the worktree and the local branch. The script refuses to integrate when the main checkout is on another branch or there is a conflict, and `close` never touches a front that has not been integrated (without a front, it also keeps a worktree with no commits: someone may be starting). Backend and frontend in the same repo share the worktree, which is why their sections run one at a time.
+
+**When the whole test suite runs.** When a section closes, after a round of fixes, and after a merge that produced new code. It does not run on each commit: there, the gate runs with the tests that import the changed files plus the project's guard tests (the ones that read the source tree), so a break in a distant screen may only show when the section closes, still before the review. After `wt.sh integrate`, the script compares the merged code with the head the gate ran on: identical, the recorded gate holds and nothing runs again; different (your branch moved in the meantime), the gate runs in the main checkout.
 
 </details>
 

@@ -20,11 +20,19 @@ dev to integrate their front:
    missing (a review round, a gate, a validation). Do not merge by hand and do
    not touch a report or a marker to get past the check. A second call on an
    integrated change does nothing and prints the same merge sha.
-2. Run the gate in the main checkout. Red: do not push, do not undo
-   the merge; return the output to the orchestrator.
+2. The gate of the merge. The script says whether the merged code is the one
+   the gate ran on:
+   - `same code as <sha>`, and the `gate` line of **your** section (ad-hoc task:
+     the one in your reply) is at that sha: do not run it again, that line is
+     the gate. When the change touched a dependency manifest or lockfile,
+     install the dependencies in the main checkout.
+   - Anything else, including a gate at that sha that is only the other
+     front's: Run the gate in the main checkout. Red: do not push, do not undo
+     the merge; return the output to the orchestrator.
 3. Green: {{#if GIT_NO_PUSH}}nothing to push; the developer pushes the working branch{{else}}`git push origin <working branch>`{{/if}}.
 4. `.claude/skills/worktree/wt.sh close <id> <front>`: removes **your** front's
    worktree and deletes its local branch. Always name the front: another front of the
    change may still be working. A front not yet integrated stays.
 
-Return the merge sha and the gate line.
+Return the merge sha and the gate line. Say whether the gate ran on the merge or
+is the recorded one.

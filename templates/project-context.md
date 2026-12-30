@@ -61,7 +61,7 @@
 {{#if BACKEND_SRC_DIR}}
 - Code in `{{BACKEND_SRC_DIR}}/`{{#if BACKEND_TEST_DIR}}; tests in `{{BACKEND_TEST_DIR}}/`{{/if}}
 {{/if}}
-- Quick gate (all with code 0, before checking a task and on every commit):
+- Quick gate (all with code 0; tests narrowed until the section closes):
 {{#if BACKEND_CMD_LINT}}
   - lint: `{{BACKEND_CMD_LINT}}`
 {{/if}}
@@ -100,7 +100,7 @@
 {{#if FRONTEND_SRC_DIR}}
 - Code in `{{FRONTEND_SRC_DIR}}/`{{#if FRONTEND_TEST_DIR}}; tests in `{{FRONTEND_TEST_DIR}}/`{{/if}}
 {{/if}}
-- Quick gate (all with code 0, before checking a task and on every commit):
+- Quick gate (all with code 0; tests narrowed until the section closes):
 {{#if FRONTEND_CMD_LINT}}
   - lint: `{{FRONTEND_CMD_LINT}}`
 {{/if}}
