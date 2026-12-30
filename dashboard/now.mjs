@@ -3,7 +3,7 @@
 // Pure: no DOM and no fetch; page-now.mjs wires the clicks. statusOf, changeRow and rowHtml are also the rows of the
 // Changes page (changes.mjs) and the head of a change (change.mjs).
 import { esc, fmtTime, fmtTok, fmtUsd } from './ui.mjs';
-import { changeHref, oldAgentHref } from './route.mjs';
+import { agentHref, changeHref } from './route.mjs';
 import { FLOW_VERB, changeLabel, initials } from './render.mjs';
 import { eventsLog, sessionsNow } from './shell.mjs';
 
@@ -163,7 +163,7 @@ export function sinceHtml(m) {
 }
 export const sinceNote = (m, now = Date.now()) => [m.since.at ? `${span(now - m.since.at)} ago` : null, m.since.total ? `${m.since.items.length} of ${plural(m.since.total, 'event')}` : null].filter(Boolean).join(' · ');
 export function agentsHtml(m) {
-  const list = m.agents.map((a) => `<div class="nagent"><span class="nava ${a.kind}" aria-hidden="true">${esc(initials(a.name))}</span><div><a href="${esc(oldAgentHref(a.name))}">${esc(a.name)}</a> <span class="${a.kind}">${a.word}</span><p>${esc(a.doing)}</p></div></div>`).join('');
+  const list = m.agents.map((a) => `<div class="nagent"><span class="nava ${a.kind}" aria-hidden="true">${esc(initials(a.name))}</span><div><a href="${esc(agentHref(a.name))}">${esc(a.name)}</a> <span class="${a.kind}">${a.word}</span><p>${esc(a.doing)}</p></div></div>`).join('');
   return `${list}<p>${m.resting.length ? `Idle: ${m.resting.map(esc).join(', ')}. ` : ''}<a href="./">${plural(m.sessions, 'open session')}</a></p>`;
 }
 export function todayHtml(m) {

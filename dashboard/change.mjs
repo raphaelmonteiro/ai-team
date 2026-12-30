@@ -7,7 +7,7 @@ import { changeLabel, testFailHtml, testsBadge } from './render.mjs';
 import { taskBoard } from './shell.mjs';
 import { ART_ORDER, FLOW_LABEL, FSTATUS, taskLine } from './changetab.mjs';
 import { okReview } from './overview.mjs';
-import { TABS, activityHref, changeHref, oldAgentHref, oldChangeHref } from './route.mjs';
+import { TABS, activityHref, agentHref, changeHref, oldChangeHref } from './route.mjs';
 import { changeRow, copyBtn, costText, plural, railHtml, span, verbOf } from './now.mjs';
 import { listStatus } from './changes.mjs';
 
@@ -176,17 +176,18 @@ export function reviewHtml(c) {
 
 // ---- rounds: each run of an agent, newest first
 const RUN_KIND = { running: 'working', failed: 'stuck', interrupted: 'quiet', 'no signal': 'quiet' };
-export function roundsHtml(c, { now = Date.now() } = {}) {
+// change: the id of its change, when the round is in the page of its agent; without it, the round links to its agent
+export function roundHtml(r, { change } = {}) {
+  const st = r.active ? 'running' : r.status || 'finished', u = r.usage || {};
+  return `<details class="round" data-k="run:${esc(r.id)}"><summary><i class="ndot ${RUN_KIND[st] || 'paused'}" aria-hidden="true"></i><span class="rmain"><b class="${change === undefined ? '' : 'mono'}">${esc(change === undefined ? r.agent : change ? changeLabel(change) : 'Outside changes')}</b> <span class="dim">${esc([FLOW_LABEL[r.flow], st === 'finished' ? '' : st].filter(Boolean).join(' · '))}</span><br>${esc(r.description || 'No description')}</span>
+      <span class="rnum mono">${r.active ? `<span data-since="${r.start}"></span>` : fmtDur(r.durationMs)} · ${fmtUsd(r.usd)}<br><span class="dim">${esc(fmtTime(r.start))}</span></span></summary>
+    <div class="rbody">${r.tests ? `<p>${testsBadge(r.tests)}</p>${r.tests.ok === false ? testFailHtml(r.tests, { head: false }) : ''}` : ''}
+      <h3>Asked</h3>${r.promptPreview ? `<pre class="ncmd">${esc(r.promptPreview)}${r.promptPreview.length >= 400 ? '…' : ''}</pre>` : '<p class="dim">Not recorded.</p>'}
+      <h3>Returned</h3>${r.summary ? `<pre class="ncmd">${esc(r.summary)}</pre>` : `<p class="dim">${r.active ? 'Still working.' : 'Nothing recorded.'}</p>`}
+      <p class="dim">${esc([r.model, r.tokenSplit ? `${fmtTok(r.tokenSplit.fresh)} fresh tokens` : '', u.requests ? plural(u.requests, 'call') : '', r.toolUses != null ? plural(r.toolUses, 'tool use') : ''].filter(Boolean).join(' · '))} ${change === undefined ? ` · <a href="${esc(agentHref(r.agent))}">Every round of ${esc(r.agent)}</a>` : change ? ` · <a href="${esc(changeHref(change, 'rounds'))}">Its change</a>` : ''}</p></div></details>`;
+}
+export function roundsHtml(c) {
   const runs = [...(c.runs || [])].sort((a, b) => (b.start || 0) - (a.start || 0));
   if (!runs.length) return '<p class="nempty">No agent has worked on this change yet.</p>';
-  const one = (r) => {
-    const st = r.active ? 'running' : r.status || 'finished', u = r.usage || {};
-    return `<details class="round" data-k="run:${esc(r.id)}"><summary><i class="ndot ${RUN_KIND[st] || 'paused'}" aria-hidden="true"></i><span class="rmain"><b>${esc(r.agent)}</b> <span class="dim">${esc([FLOW_LABEL[r.flow], st === 'finished' ? '' : st].filter(Boolean).join(' · '))}</span><br>${esc(r.description || 'No description')}</span>
-        <span class="rnum mono">${r.active ? `<span data-since="${r.start}"></span>` : fmtDur(r.durationMs)} · ${fmtUsd(r.usd)}<br><span class="dim">${esc(fmtTime(r.start))}</span></span></summary>
-      <div class="rbody">${r.tests ? `<p>${testsBadge(r.tests)}</p>${r.tests.ok === false ? testFailHtml(r.tests, { head: false }) : ''}` : ''}
-        <h3>Asked</h3>${r.promptPreview ? `<pre class="ncmd">${esc(r.promptPreview)}${r.promptPreview.length >= 400 ? '…' : ''}</pre>` : '<p class="dim">Not recorded.</p>'}
-        <h3>Returned</h3>${r.summary ? `<pre class="ncmd">${esc(r.summary)}</pre>` : `<p class="dim">${r.active ? 'Still working.' : 'Nothing recorded.'}</p>`}
-        <p class="dim">${esc([r.model, r.tokenSplit ? `${fmtTok(r.tokenSplit.fresh)} fresh tokens` : '', u.requests ? plural(u.requests, 'call') : '', r.toolUses != null ? plural(r.toolUses, 'tool use') : ''].filter(Boolean).join(' · '))} · <a href="${esc(oldAgentHref(r.agent))}">Every round of ${esc(r.agent)}</a></p></div></details>`;
-  };
-  return `<div class="hrow"><span>${plural(runs.length, 'round')}, newest first.</span><a href="${esc(oldChangeHref(c.id))}">Live output and conversation, in the current dashboard</a></div><div class="nlist">${runs.map(one).join('')}</div>`;
+  return `<div class="hrow"><span>${plural(runs.length, 'round')}, newest first.</span><a href="${esc(oldChangeHref(c.id))}">Live output and conversation, in the current dashboard</a></div><div class="nlist">${runs.map((r) => roundHtml(r)).join('')}</div>`;
 }

@@ -6,14 +6,14 @@ export const $ = (s, root = document) => root.querySelector(s);
 
 // a region is written only when its HTML changed; the open <details> (data-k) and the focused control come back
 const drawn = new Map();
-const controlKey = (el) => ['href', 'data-filter', 'data-copy', 'data-ask-again', 'data-ask-dismiss', 'data-more', 'data-diff-refresh'].map((a) => el.getAttribute(a) ?? '').join('|') + (el.tagName === 'SUMMARY' ? el.parentNode.dataset.k : '');
+const controlKey = (el) => ['href', 'data-filter', 'data-copy', 'data-ask-again', 'data-ask-dismiss', 'data-more', 'data-diff-refresh', 'data-act', 'data-set', 'data-conf'].map((a) => el.getAttribute(a) ?? '').join('|') + (el.tagName === 'SUMMARY' ? el.parentNode.dataset.k : '');
 export function put(sel, html) {
   if (drawn.get(sel) === html) return;
   const el = $(sel), had = el.contains(document.activeElement) ? controlKey(document.activeElement) : null;
   const open = new Map([...el.querySelectorAll('details[data-k]')].map((d) => [d.dataset.k, d.open]));
   drawn.set(sel, html); el.innerHTML = html;
   if (open.size) el.querySelectorAll('details[data-k]').forEach((d) => { if (open.has(d.dataset.k)) d.open = open.get(d.dataset.k); });
-  if (had !== null) { const same = [...el.querySelectorAll('a, button, summary')].find((x) => controlKey(x) === had); if (same) same.focus({ preventScroll: true }); }
+  if (had !== null) { const same = [...el.querySelectorAll('a, button, summary, input, select')].find((x) => controlKey(x) === had); if (same) same.focus({ preventScroll: true }); }
 }
 
 export async function post(url, body) {
