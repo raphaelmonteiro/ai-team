@@ -7,16 +7,16 @@
 // dashboard says so instead of guessing. The cost is an estimate for comparing rounds and changes, not a
 // bill: batch discounts, plan limits, a subscription instead of the API, or Haiku 5.5 prompts over 100k
 // tokens (priced higher) all make the real figure differ.
-export const PRICED_AT = '2026-11-10';
+export const PRICED_AT = '2026-12-30';
 // [input, output, cacheRead, cacheWrite] USD / MTok
 export const PRICES = {
   'fable-5-2': [8, 40, 0.20, 10], 'mythos-5-2': [8, 40, 0.20, 10],
   'fable-5-1': [10, 50, 0.25, 12.5], 'mythos-5-1': [10, 50, 0.25, 12.5],
   'fable-5': [10, 50, 1, 12.5], 'mythos-5': [10, 50, 1, 12.5],
-  'opus-5-5': [4, 20, 0.20, 5], 'opus-5': [5, 25, 0.50, 6.25],
+  'opus-5-6': [4, 20, 0.20, 5], 'opus-5-5': [4, 20, 0.20, 5], 'opus-5': [5, 25, 0.50, 6.25],
   'opus-4-8': [5, 25, 0.50, 6.25], 'opus-4-7': [5, 25, 0.50, 6.25], 'opus-4-6': [5, 25, 0.50, 6.25], 'opus-4-5': [5, 25, 0.50, 6.25],
   'opus-4-1': [15, 75, 1.50, 18.75], 'opus-4': [15, 75, 1.50, 18.75],
-  'sonnet-5-5': [2, 10, 0.10, 2.50], 'sonnet-5': [2, 10, 0.20, 2.50],
+  'sonnet-5-6': [2, 10, 0.10, 2.50], 'sonnet-5-5': [2, 10, 0.10, 2.50], 'sonnet-5': [2, 10, 0.20, 2.50],
   'sonnet-4-6': [3, 15, 0.30, 3.75], 'sonnet-4-5': [3, 15, 0.30, 3.75], 'sonnet-4': [3, 15, 0.30, 3.75],
   'haiku-5-5': [0.10, 0.50, 0.01, 0.125],   // prompts up to 100k tokens
   'haiku-4-5': [1, 5, 0.10, 1.25],
@@ -37,7 +37,7 @@ export function readPrices(conf = {}) {
 
 // a bare family name (the Agent call's `model: "sonnet"`, when nothing recorded which Sonnet ran): priced as
 // the current generation on PRICED_AT; an older run under the alias may have run a previous one
-export const ALIASES = { opus: 'opus-5-5', sonnet: 'sonnet-5-5', haiku: 'haiku-5-5', fable: 'fable-5-2' };
+export const ALIASES = { opus: 'opus-5-6', sonnet: 'sonnet-5-6', haiku: 'haiku-5-5', fable: 'fable-5-2' };
 
 // the id the collector shows (sonnet-5-5) → the table key; "inherit" and unknown names have no price
 export function priceKey(model, prices) {
