@@ -7,7 +7,7 @@ import { changeLabel, testFailHtml, testsBadge } from './render.mjs';
 import { taskBoard } from './shell.mjs';
 import { ART_ORDER, FLOW_LABEL, FSTATUS, taskLine } from './changetab.mjs';
 import { okReview } from './overview.mjs';
-import { TABS, changeHref, oldAgentHref, oldChangeHref } from './route.mjs';
+import { TABS, activityHref, changeHref, oldAgentHref, oldChangeHref } from './route.mjs';
 import { changeRow, copyBtn, costText, plural, railHtml, span, verbOf } from './now.mjs';
 import { listStatus } from './changes.mjs';
 
@@ -91,7 +91,7 @@ export function overviewHtml(c, { now = Date.now() } = {}) {
       <section><h2>Stages</h2>${stagesHtml(c)}</section>
       <section><h2>Working on it</h2>${workingHtml(c, now)}</section>
       <section><h2>Last tests</h2>${c.tests ? `<p>${testsBadge(c.tests)} <span class="dim">${c.tests.agent ? `${esc(c.tests.agent)} · ` : ''}${c.tests.ts ? esc(fmtTime(c.tests.ts)) : ''}</span></p>${c.tests.ok === false ? testFailHtml(c.tests, { head: false }) : ''}` : '<p class="dim">No test run in its rounds yet.</p>'}</section></div>
-    <div class="cpside"><section><h2>Numbers</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>
+    <div class="cpside"><section><h2>Numbers</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="hint"><a href="${esc(activityHref(c.id))}">Everything that happened in it</a></p></section>
       ${files.length ? `<section><h2>Documents</h2><ul class="files">${files.map((f) => `<li><a href="${esc(changeHref(c.id, 'docs', f))}">${esc(docLabel(f))}</a></li>`).join('')}</ul></section>` : ''}</div></div>`;
 }
 
