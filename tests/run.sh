@@ -925,6 +925,7 @@ if command -v node >/dev/null 2>&1; then
   nt tail "OUTPUT panel: transcript tail (node)" "tail ok"
   nt spark "sparklines: activity per hour and day, SVG helpers (node)" "spark ok"
   nt pagemods "page modules: overview, change tab, shared helpers (node)" "page modules ok"
+  nt now "Now page of the redesign: model, rows and decision cards (node)" "now page ok"
   nt keys "keymap: one place for the shortcuts, no clashes (node)" "keys ok"
   nt uistate "page state: open rows, view, seen, kept across a reload (node)" "uistate ok"
   nt codecheck "server vs newer code on disk: modules served, restart notice (node)" "code check ok"
