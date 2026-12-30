@@ -26,8 +26,8 @@ export function hubNow(state, now = Date.now()) {
 // ---- addresses: /p/<id>/next, kept on the same page of the other project when it is one every project has
 export const idOf = (pathname) => (/^\/p\/([a-z0-9-]+)\//.exec(pathname) || [])[1] || null;
 export function projectHref(id, hash = '') {
-  const page = /^#(changes|activity|team|settings)(?=&|$)/.exec(hash);
-  return `/p/${id}/next${page ? page[0] : hash.startsWith('#change=') ? '#changes' : hash.startsWith('#agent=') ? '#team' : ''}`;
+  const page = /^#(changes|activity|output|sessions|team|settings)(?=&|$)/.exec(hash);
+  return `/p/${id}/next${page ? page[0] : hash.startsWith('#change=') ? '#changes' : hash.startsWith('#agent=') ? '#team' : hash.startsWith('#session=') ? '#sessions' : ''}`;
 }
 
 // ---- hub: /api/hub; team: the id picked in the chips, or null for all
@@ -77,7 +77,7 @@ function cardHtml(p, now) {
   const setup = [p.agents ? null : 'no agents installed', p.openspec ? null : 'no specs folder'].filter(Boolean);
   return `<article class="pcard${p.now && p.now.need ? ' need' : ''}"><div class="ptop"><h3><a href="${esc(base)}">${esc(p.name)}</a></h3><span>${p.active ? '<b class="done">active now</b>' : p.lastActivity ? `${span(now - p.lastActivity)} ago` : 'no activity'}</span></div>
     ${stateLine(p)}${rows.length ? `<ul class="pchanges">${rows.map((r) => `<li><i class="ndot ${r.kind}" aria-hidden="true"></i><a href="${esc(base + changeHref(r.id))}" title="${esc(r.id)}">${esc(changeLabel(r.id))}</a><span>${esc([r.word, r.stage].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>` : ''}
-    ${costHtml(p)}<p class="pmeta">${esc(p.dir)}${setup.length ? ` · <span class="you">${setup.join(', ')}</span>` : ''}</p></article>`;
+    ${costHtml(p)}${setup.length ? `<p class="pmeta you">${setup.join(', ')}</p>` : ''}<p class="pmeta path" title="${esc(p.dir)}">${esc(p.dir)}</p></article>`;
 }
 export function projectsHtml(m, now = Date.now()) {
   if (!m.projects.length) return `<div class="nempty"><p>Register a project in <code>${esc(m.hubFile)}</code>:</p><p>${copyBtn('./install.sh --hub-team <team> ~/path/to/project')}</p></div>`;

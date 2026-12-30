@@ -3,7 +3,7 @@
 // Pure: no DOM and no fetch; page-now.mjs wires the clicks. statusOf, changeRow and rowHtml are also the rows of the
 // Changes page (changes.mjs) and the head of a change (change.mjs).
 import { esc, fmtTime, fmtTok, fmtUsd } from './ui.mjs';
-import { agentHref, changeHref } from './route.mjs';
+import { agentHref, changeHref, outputHref, sessionHref } from './route.mjs';
 import { FLOW_VERB, changeLabel, initials } from './render.mjs';
 import { eventsLog, sessionsNow } from './shell.mjs';
 
@@ -137,7 +137,7 @@ export const copyBtn = (text) => `<button type="button" class="nbtn small" data-
 // what waits on you but is answered somewhere else: a question in a terminal, a change no session is asking about
 export function elsewhereHtml(m, now = Date.now()) {
   const row = (tag, id, meta, title, act) => `<article class="ncard slim"><div class="nmain"><div class="nmeta"><span class="tag you">${tag}</span>${id ? `<a class="mono" href="${esc(changeHref(id))}">${esc(changeLabel(id))}</a>` : ''}<span>${meta}</span></div><h3>${title}</h3></div><div class="nacts">${act}</div></article>`;
-  return m.inSession.map((s) => row('Question in a session', s.change, `${esc(s.name)}${s.since ? ` · ${span(now - s.since)} ago` : ''}`, esc(s.question), `<p>Answer it in the session.</p>${copyBtn(`claude --resume ${s.sessionId}`)}`)).join('')
+  return m.inSession.map((s) => row('Question in a session', s.change, `${esc(s.name)}${s.since ? ` · ${span(now - s.since)} ago` : ''}`, esc(s.question), `<p>Answer it in the session.</p><a class="nbtn small" href="${esc(sessionHref(s.sessionId))}">Read the conversation</a>${copyBtn(`claude --resume ${s.sessionId}`)}`)).join('')
     + m.resumes.map((r) => row(r.ask, r.id, r.ask === 'Approval' ? 'no session is asking now' : `stopped in ${r.rail.label}, no session is asking now`, esc(r.text[0].toUpperCase() + r.text.slice(1)), `<a class="nbtn small" href="${esc(r.ask === 'Approval' && r.proposal ? changeHref(r.id, 'docs', 'proposal.md') : changeHref(r.id))}">${r.ask === 'Approval' && r.proposal ? 'Read the proposal' : 'Open it'}</a>${copyBtn(r.copy)}`)).join('');
 }
 export function filtersHtml(m, cur) {
@@ -163,8 +163,8 @@ export function sinceHtml(m) {
 }
 export const sinceNote = (m, now = Date.now()) => [m.since.at ? `${span(now - m.since.at)} ago` : null, m.since.total ? `${m.since.items.length} of ${plural(m.since.total, 'event')}` : null].filter(Boolean).join(' · ');
 export function agentsHtml(m) {
-  const list = m.agents.map((a) => `<div class="nagent"><span class="nava ${a.kind}" aria-hidden="true">${esc(initials(a.name))}</span><div><a href="${esc(agentHref(a.name))}">${esc(a.name)}</a> <span class="${a.kind}">${a.word}</span><p>${esc(a.doing)}</p></div></div>`).join('');
-  return `${list}<p>${m.resting.length ? `Idle: ${m.resting.map(esc).join(', ')}. ` : ''}<a href="./">${plural(m.sessions, 'open session')}</a></p>`;
+  const list = m.agents.map((a) => `<div class="nagent"><span class="nava ${a.kind}" aria-hidden="true">${esc(initials(a.name))}</span><div><a href="${esc(agentHref(a.name))}">${esc(a.name)}</a> <span class="${a.kind}">${a.word}</span><p>${esc(a.doing)}${a.doing ? ' · ' : ''}<a href="${esc(outputHref(a.id))}">Output</a></p></div></div>`).join('');
+  return `${list}<p>${m.resting.length ? `Idle: ${m.resting.map(esc).join(', ')}. ` : ''}<a href="#sessions">${plural(m.sessions, 'open session')}</a></p>`;
 }
 export function todayHtml(m) {
   const t = m.today;

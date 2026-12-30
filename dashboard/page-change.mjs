@@ -3,6 +3,8 @@
 import { esc, getJson } from './ui.mjs';
 import { changeLabel, fileUrl } from './render.mjs';
 import { changeStatus, codeHtml, docOf, docsHtml, headHtml, needHtml, overviewHtml, reviewHtml, roundsHtml, tabsHtml, tasksHtml } from './change.mjs';
+import { taskHtml } from './task.mjs';
+import { taskHref } from './route.mjs';
 import { $, mountCards, put } from './dom.mjs';
 
 const DIFF_FRESH_MS = 60e3;
@@ -10,7 +12,7 @@ const DIFF_FRESH_MS = 60e3;
 export function mountChange(ctx) {
   const cards = mountCards({ box: $('#cp-cards'), said: $('#cp-said'), rest: $('#cp-tabs'), pending: () => ctx.state().pending || [], refresh: ctx.refresh });
   const docs = new Map(), diffs = new Map();   // key → { text | data | error, at, asked }
-  let shown = null, shownTab = null;
+  let shown = null, shownTab = null, task = null;   // task: { id, key, seen }: the open one, with the text it had when it opened
 
   // asked = the state the text was read for: a new state reads it again, and the old text stays until it answers
   function readDoc(id, file) {
@@ -33,6 +35,10 @@ export function mountChange(ctx) {
     return cur && (cur.data || cur.error || cur.noBranch) ? cur : null;
   }
   const bodyOf = (c, r, asking) => {
+    if (r.tab === 'tasks' && r.task) {
+      if (!task || task.id !== c.id || task.key !== r.task) { const i = /^#(\d+)$/.exec(r.task), t = i && (c.taskList || [])[i[1] - 1]; task = { id: c.id, key: r.task, seen: t ? t.text : null }; }
+      return taskHtml(c, r.task, { seen: task.seen });
+    }
     if (r.tab === 'tasks') return tasksHtml(c);
     if (r.tab === 'docs') { const file = docOf(c, r.file); return docsHtml(c, file, file ? readDoc(c.id, file) : null, { asking }); }
     if (r.tab === 'code') return codeHtml(c, readDiff(c.id));
@@ -51,7 +57,13 @@ export function mountChange(ctx) {
 
   return {
     title: () => changeLabel(ctx.route().id),
-    focusables: '#cp-cards .ncard, #cp-body summary, #cp-body .tk a',
+    focusables: '#cp-cards .ncard, #cp-body summary, #cp-body .tk a, #cp-body .task a',
+    // a task opens on its title; back on the board, the focus returns to its card
+    arrive() {
+      const r = ctx.route(), was = task;
+      if (r.task) { const h = $('#cp-body .task h2'); if (h) h.focus({ preventScroll: true }); }
+      else if (was) { task = null; const a = r.tab === 'tasks' && was.id === r.id && document.querySelector(`#cp-body a[href="${CSS.escape(taskHref(was.id, was.key))}"]`); if (a) { a.focus({ preventScroll: true }); a.scrollIntoView({ block: 'center' }); } }
+    },
     decide: cards.decide,
     render() {
       const r = ctx.route(), c = ctx.state().changes.find((x) => x.id === r.id), m = ctx.model();

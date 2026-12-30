@@ -1,13 +1,12 @@
 // The page of one change in the redesign: its head, what it needs now and six tabs (overview, tasks, documents,
 // code, review, rounds). Pure HTML builders over the change of /api/state, the text of a document and the diff;
-// page-change.mjs fetches and wires them. The live output, the conversation between the agents and the full
-// detail of a task stay in the current dashboard, linked from here.
+// page-change.mjs fetches and wires them. One task opens in task.mjs.
 import { esc, fmtDur, fmtTime, fmtTok, fmtUsd, mdInline, mdToHtml } from './ui.mjs';
 import { changeLabel, testFailHtml, testsBadge } from './render.mjs';
 import { taskBoard } from './shell.mjs';
 import { ART_ORDER, FLOW_LABEL, FSTATUS, taskLine } from './changetab.mjs';
 import { okReview } from './overview.mjs';
-import { TABS, activityHref, agentHref, changeHref, oldChangeHref } from './route.mjs';
+import { TABS, activityHref, agentHref, changeHref, outputHref, taskHref } from './route.mjs';
 import { changeRow, copyBtn, costText, plural, railHtml, span, verbOf } from './now.mjs';
 import { listStatus } from './changes.mjs';
 
@@ -69,7 +68,7 @@ function stagesHtml(c) {
 function workingHtml(c, now) {
   const on = (c.activeAgents || []).map((a) => {
     const r = (c.runs || []).find((x) => x.id === a.runId) || {};
-    return `<li><i class="ndot working" aria-hidden="true"></i><span>${esc(verbOf(c, a))}${r.start ? `, for <span data-since="${r.start}"></span>` : ''}${r.description ? `<br><span class="dim">${esc(r.description)}</span>` : ''}</span></li>`;
+    return `<li><i class="ndot working" aria-hidden="true"></i><span>${esc(verbOf(c, a))}${r.start ? `, for <span data-since="${r.start}"></span>` : ''}${a.runId ? ` · <a href="${esc(outputHref(a.runId))}">Follow its output</a>` : ''}${r.description ? `<br><span class="dim">${esc(r.description)}</span>` : ''}</span></li>`;
   });
   const quiet = (c.staleAgents || []).map((a) => `<li><i class="ndot quiet" aria-hidden="true"></i><span>${esc(a.agent)}: no signal for ${span(a.silentMs)}</span></li>`);
   return on.length + quiet.length ? `<ul class="nlog">${on.join('')}${quiet.join('')}</ul>` : '<p class="dim">No agent is on this change now.</p>';
@@ -97,16 +96,17 @@ export function overviewHtml(c, { now = Date.now() } = {}) {
 
 // ---- tasks: the current board's columns; "Checking" only when a task is there
 const COLS = [['todo', 'To do'], ['doing', 'Doing'], ['test', 'Checking'], ['done', 'Done']];
+// what is going on with a task, for its card and its own page
+export const taskNote = (k) => (k.col === 'doing' ? `<span class="working">${esc(k.agent || 'an agent')}</span>${k.since ? ` for <span data-since="${k.since}"></span>` : ''}`
+  : k.col === 'test' ? (k.bad ? '<span class="stuck">its last tests failed</span>' : 'worked on, not ticked yet')
+    : k.blocked ? `<span class="blocked">${k.waits.length ? `waits for ${esc(k.waits.join(', '))}` : 'marked as blocked'}</span>` : k.queued ? `next in ${esc(k.queued)}'s round` : '');
 export function tasksHtml(c, { now = Date.now() } = {}) {
   const b = taskBoard(c, now);
   if (!b.total) return '<p class="nempty">No tasks in tasks.md yet.</p>';
-  const note = (k) => (k.col === 'doing' ? `<span class="working">${esc(k.agent || 'an agent')}</span>${k.since ? ` for <span data-since="${k.since}"></span>` : ''}`
-    : k.col === 'test' ? (k.bad ? '<span class="stuck">its last tests failed</span>' : 'worked on, not ticked yet')
-      : k.blocked ? `<span class="blocked">${k.waits.length ? `waits for ${esc(k.waits.join(', '))}` : 'marked as blocked'}</span>` : k.queued ? `next in ${esc(k.queued)}'s round` : '');
   const card = (k) => {
-    const open = k.findings.open, tail = [note(k), open.length ? `<a class="${open.some(blocking) ? 'stuck' : 'you'}" href="${esc(changeHref(c.id, 'review'))}">${plural(open.length, 'open finding')}</a>` : ''].filter(Boolean).join(' · ');
+    const open = k.findings.open, tail = [taskNote(k), open.length ? `<a class="${open.some(blocking) ? 'stuck' : 'you'}" href="${esc(changeHref(c.id, 'review'))}">${plural(open.length, 'open finding')}</a>` : ''].filter(Boolean).join(' · ');
     return `<li class="tk"><div class="dim"><span class="mono">${esc(k.id || '')}</span> ${esc(k.section.replace(/\s*\(.*$/, ''))}</div><p>${mdInline(taskLine(k))}</p>${tail ? `<p class="tknote">${tail}</p>` : ''}
-      ${k.detail ? `<details data-k="task:${esc(c.id)}:${esc(k.key)}"><summary>Details</summary><div class="doc">${mdToHtml(k.detail)}</div></details>` : ''}<a class="tkmore" href="${esc(oldChangeHref(c.id, k.key))}" aria-label="Time, rounds and commits of task ${esc(k.id || k.key)}">Time, rounds and commits</a></li>`;
+      ${k.detail ? `<details data-k="task:${esc(c.id)}:${esc(k.key)}"><summary>Details</summary><div class="doc">${mdToHtml(k.detail)}</div></details>` : ''}<a class="tkmore" href="${esc(taskHref(c.id, k.key))}" aria-label="Time, rounds and commits of task ${esc(k.id || k.key)}">Time, rounds and commits</a></li>`;
   };
   const cols = COLS.filter(([k]) => k !== 'test' || b.counts.test);
   return `<div class="board" style="--cols:${cols.length}">${cols.map(([k, label]) => `<section><h2>${label} <span>${b.counts[k]}</span></h2>${b.counts[k] ? `<ul>${b.cards.filter((x) => x.col === k).map(card).join('')}</ul>` : '<p class="dim">Nothing here.</p>'}</section>`).join('')}</div>`;
@@ -164,14 +164,14 @@ export function codeHtml(c, diff) {
 }
 
 // ---- review: the findings, the open ones first
+export const findingHtml = (f) => `<li class="finding"><div class="nmeta"><b class="mono">${esc(f.id)}</b><span class="tag ${blocking(f) && f.status === 'open' ? 'stuck' : f.status === 'open' ? 'you' : ''}">${esc(f.severity)}</span><span>${esc(FSTATUS[f.status] || f.status)}</span><span>${esc(f.category)}</span><span>owner: ${esc(f.owner)}</span>${f.task ? `<span>task ${esc(f.task)}</span>` : ''}<span>round ${f.round}</span></div>
+    <code>${esc(f.file)}${f.line ? `:${esc(f.line)}` : ''}</code>${f.problem ? `<p>${mdInline(f.problem)}</p>` : ''}${f.fix ? `<p><b>Fix:</b> ${mdInline(f.fix)}</p>` : ''}</li>`;
 export function reviewHtml(c) {
   const all = c.findings || [], open = openFindings(c).sort((a, b) => blocking(b) - blocking(a)), rest = all.filter((f) => f.status !== 'open');
   if (!c.review && !all.length) return '<p class="nempty">No review yet.</p>';
-  const row = (f) => `<li class="finding"><div class="nmeta"><b class="mono">${esc(f.id)}</b><span class="tag ${blocking(f) && f.status === 'open' ? 'stuck' : f.status === 'open' ? 'you' : ''}">${esc(f.severity)}</span><span>${esc(FSTATUS[f.status] || f.status)}</span><span>${esc(f.category)}</span><span>owner: ${esc(f.owner)}</span>${f.task ? `<span>task ${esc(f.task)}</span>` : ''}<span>round ${f.round}</span></div>
-    <code>${esc(f.file)}${f.line ? `:${esc(f.line)}` : ''}</code>${f.problem ? `<p>${mdInline(f.problem)}</p>` : ''}${f.fix ? `<p><b>Fix:</b> ${mdInline(f.fix)}</p>` : ''}</li>`;
   return `<p>${c.review ? `Last result: <b class="${okReview(c.review) ? 'done' : 'you'}">${esc(c.review)}</b>. ` : ''}${(c.files || []).includes('review-report.md') ? `<a href="${esc(changeHref(c.id, 'docs', 'review-report.md'))}">Read the report</a>` : ''}</p>
-    <section><h2>Open <span>${open.length}</span></h2>${open.length ? `<ul class="nlist plainlist">${open.map(row).join('')}</ul>` : '<p class="dim">No finding is open.</p>'}</section>
-    ${rest.length ? `<section><details data-k="closed:${esc(c.id)}"${open.length ? '' : ' open'}><summary>Closed or in the backlog (${rest.length})</summary><ul class="nlist plainlist">${rest.map(row).join('')}</ul></details></section>` : ''}`;
+    <section><h2>Open <span>${open.length}</span></h2>${open.length ? `<ul class="nlist plainlist">${open.map(findingHtml).join('')}</ul>` : '<p class="dim">No finding is open.</p>'}</section>
+    ${rest.length ? `<section><details data-k="closed:${esc(c.id)}"${open.length ? '' : ' open'}><summary>Closed or in the backlog (${rest.length})</summary><ul class="nlist plainlist">${rest.map(findingHtml).join('')}</ul></details></section>` : ''}`;
 }
 
 // ---- rounds: each run of an agent, newest first
@@ -184,10 +184,10 @@ export function roundHtml(r, { change } = {}) {
     <div class="rbody">${r.tests ? `<p>${testsBadge(r.tests)}</p>${r.tests.ok === false ? testFailHtml(r.tests, { head: false }) : ''}` : ''}
       <h3>Asked</h3>${r.promptPreview ? `<pre class="ncmd">${esc(r.promptPreview)}${r.promptPreview.length >= 400 ? '…' : ''}</pre>` : '<p class="dim">Not recorded.</p>'}
       <h3>Returned</h3>${r.summary ? `<pre class="ncmd">${esc(r.summary)}</pre>` : `<p class="dim">${r.active ? 'Still working.' : 'Nothing recorded.'}</p>`}
-      <p class="dim">${esc([r.model, r.tokenSplit ? `${fmtTok(r.tokenSplit.fresh)} fresh tokens` : '', u.requests ? plural(u.requests, 'call') : '', r.toolUses != null ? plural(r.toolUses, 'tool use') : ''].filter(Boolean).join(' · '))} ${change === undefined ? ` · <a href="${esc(agentHref(r.agent))}">Every round of ${esc(r.agent)}</a>` : change ? ` · <a href="${esc(changeHref(change, 'rounds'))}">Its change</a>` : ''}</p></div></details>`;
+      <p class="dim">${esc([r.model, r.tokenSplit ? `${fmtTok(r.tokenSplit.fresh)} fresh tokens` : '', u.requests ? plural(u.requests, 'call') : '', r.toolUses != null ? plural(r.toolUses, 'tool use') : ''].filter(Boolean).join(' · '))} ${change === undefined ? ` · <a href="${esc(agentHref(r.agent))}">Every round of ${esc(r.agent)}</a>` : change ? ` · <a href="${esc(changeHref(change, 'rounds'))}">Its change</a>` : ''} · <a href="${esc(outputHref(r.id))}">${r.active ? 'Follow its output' : 'See its steps'}</a></p></div></details>`;
 }
 export function roundsHtml(c) {
   const runs = [...(c.runs || [])].sort((a, b) => (b.start || 0) - (a.start || 0));
   if (!runs.length) return '<p class="nempty">No agent has worked on this change yet.</p>';
-  return `<div class="hrow"><span>${plural(runs.length, 'round')}, newest first.</span><a href="${esc(oldChangeHref(c.id))}">Live output and conversation, in the current dashboard</a></div><div class="nlist">${runs.map((r) => roundHtml(r)).join('')}</div>`;
+  return `<div class="hrow"><span>${plural(runs.length, 'round')}, newest first.</span><a href="${esc(outputHref(null, c.id))}">Live output</a></div><div class="nlist">${runs.map((r) => roundHtml(r)).join('')}</div>`;
 }

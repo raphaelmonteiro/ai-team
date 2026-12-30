@@ -1,7 +1,7 @@
 // The Changes pages of the redesign: addresses (route.mjs), the list (changes.mjs) and one change (change.mjs).
 //   make test-node T=changes
 import assert from 'node:assert/strict';
-import { TABS, changeHref, oldChangeHref, parseRoute } from '../dashboard/route.mjs';
+import { TABS, changeHref, parseRoute, taskHref } from '../dashboard/route.mjs';
 import { changesModel, introOf, listFiltersHtml, listHtml, listStatus } from '../dashboard/changes.mjs';
 import { codeHtml, docFiles, docLabel, docOf, docsHtml, headHtml, needHtml, overviewHtml, reviewHtml, roundsHtml, tabsHtml, tabsOf, tasksHtml } from '../dashboard/change.mjs';
 
@@ -14,7 +14,7 @@ const ch = (id, o = {}) => ({ id, kind: 'change', status: 'in progress', trail: 
 for (const [id, tab, file] of [['add-a', 'overview', null], ['adhoc:fix & go', 'rounds', null], ['add-a', 'docs', 'specs/a b/spec.md']]) assert.deepEqual(parseRoute(changeHref(id, tab, file)), { page: 'change', id, tab, file });
 assert.deepEqual(['', '#now', '#since', '#changes', '#change='].map((h) => parseRoute(h).page), ['now', 'now', 'now', 'changes', 'changes']);
 assert.equal(parseRoute('#change=a&tab=nope').tab, 'overview'); assert.equal(parseRoute('#change=a&tab=code&file=x.md').file, null, 'a file only in Documents');
-assert.equal(oldChangeHref('add-a', '1.2'), './#change=add-a&task=1.2');
+assert.deepEqual(parseRoute(taskHref('add-a', '#2')), { page: 'change', id: 'add-a', tab: 'tasks', file: null, task: '#2' });
 
 // --- the list
 const st = { changes: [
@@ -62,7 +62,7 @@ assert.equal(needHtml(full, status(full), { now }), '', 'nothing to do while it 
 
 // --- the tabs
 { const h = overviewHtml(full, { now }); assert.match(h, /builder is implementing task 1\.2, for/); assert.match(h, /2 open, 1 blocking/); assert.doesNotMatch(h, />Fix</, 'no fix round, no fix stage'); assert.match(h, /CHANGES REQUESTED/); }
-{ const h = tasksHtml(full, { now }); assert.match(h, /--cols:4/); assert.match(h, /its last tests failed/); assert.match(h, /waits for 1\.2/); assert.match(h, /Route &lt;b&gt;/); assert.match(h, /1 open finding</); assert.match(h, /href="\.\/#change=add-a&amp;task=2\.1"/);
+{ const h = tasksHtml(full, { now }); assert.match(h, /--cols:4/); assert.match(h, /its last tests failed/); assert.match(h, /waits for 1\.2/); assert.match(h, /Route &lt;b&gt;/); assert.match(h, /1 open finding</); assert.match(h, /href="#change=add-a&amp;tab=tasks&amp;task=2\.1"/);
   const calm = { ...full, runs: [], taskList: full.taskList.slice(0, 2) }; assert.match(tasksHtml(calm, { now }), /--cols:3/); assert.doesNotMatch(tasksHtml(calm, { now }), /Checking/); }
 assert.deepEqual(docFiles(full), ['proposal.md', 'tasks.md', 'notes.md', 'specs/csv/spec.md']); assert.equal(docOf(full, null), 'proposal.md'); assert.equal(docOf(full, '../x.md'), 'proposal.md', 'only a file of the change'); assert.equal(docLabel('specs/csv/spec.md'), 'Spec: csv');
 { const md = '# T <x>\n\n[d](#d-1) [t](tasks.md) [up](../../tasks.md) [no](other.md) [web](https://a.b)', h = docsHtml(full, 'proposal.md', { text: md }, { asking: true });

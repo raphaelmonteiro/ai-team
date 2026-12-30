@@ -35,7 +35,7 @@ export function mountNow(ctx) {
   }
   $('#answers').addEventListener('click', async (e) => {
     const again = e.target.closest('[data-ask-again]'), rm = e.target.closest('[data-ask-dismiss]');
-    if (again) { const a = ctx.state().launch.asks.find((x) => x.id === again.dataset.askAgain); if (a) { field.value = a.prompt; field.focus(); } }
+    if (again) { const a = ctx.state().launch.asks.find((x) => x.id === again.dataset.askAgain); if (a && a.sessionId) ctx.openSession(a.sessionId, { ask: a.prompt }); else if (a) { field.value = a.prompt; field.focus(); } }
     if (rm) { rm.disabled = true; try { await post('api/session/dismiss', { id: rm.dataset.askDismiss }); } catch { rm.disabled = false; } ctx.refresh(); }
   });
 
