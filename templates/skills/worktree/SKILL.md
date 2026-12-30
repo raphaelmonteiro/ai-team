@@ -30,6 +30,9 @@ what, in the main checkout, would be {{#if HAS_BACKEND}}`{{BACKEND_DIR}}/`{{/if}
   stack's dependencies before the first gate.
 - Never switch branches inside the worktree or work in another
   change's worktree.
+- `.claude/skills/worktree/wt.sh manifest <id>` lists, per repository, the
+  base, the head and every commit the integration would bring in: use it to
+  fill `<!-- commits: -->` without leaving one out.
 
 ## Artifacts stay in the main checkout
 `{{OPENSPEC_DIR}}/changes/<id>/` (`tasks.md`, `design.md`, reports) and
@@ -45,23 +48,15 @@ running, use your own port{{#if HAS_DOCKER}} and, for the change's containers,
 you brought up.
 
 ## Integrate, only when the orchestrator says so
-After an approved review (and validation, when there is one), the orchestrator asks each
-dev to integrate their front:
-
-1. `.claude/skills/worktree/wt.sh integrate <id> <front>`: `merge --no-ff`
-   of `change/<id>` into the working branch, in the main checkout; prints
-   the merge sha. If the main checkout is not on the working branch
-   or there is a conflict, the script does not integrate: return the message to the orchestrator.
-2. Run the gate in the main checkout. Red: do not push, do not undo
-   the merge; return the output to the orchestrator.
-3. Green: {{#if GIT_NO_PUSH}}nothing to push; the developer pushes the working branch{{else}}`git push origin <working branch>`{{/if}}.
-4. `.claude/skills/worktree/wt.sh close <id> <front>`: removes **your** front's
-   worktree and deletes its local branch. Always name the front: another front of the
-   change may still be working. A front not yet integrated stays.
-
-Return the merge sha and the gate line.
+When the orchestrator asks you to integrate your front, read
+`.claude/skills/worktree/integrate.md` first and follow its steps in order.
+If the script refuses, return its message to the orchestrator.
+Do not merge by hand and do not touch a report or a marker to get past the check.
+After the merge, a red gate in the main checkout: do not push, do not undo the merge;
+return the output to the orchestrator.
 
 ## Prohibited
 `git worktree remove --force`, deleting a `.claude/worktrees/` folder by hand,
 `git worktree prune` with another change's worktree, integrating without the
-orchestrator's request.
+orchestrator's request, merging `change/<id>` into the working branch by
+hand.

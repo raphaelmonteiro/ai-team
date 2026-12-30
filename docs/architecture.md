@@ -14,7 +14,7 @@ lib/detect.sh (read-only, prints the conf)
 .claude/ai-team.conf  --> .claude/project-context.md
    |
    v
-lib/render.sh: templates/agents/*.md, templates/skills/*/SKILL.md --> .claude/
+lib/render.sh: templates/agents/*.md, templates/skills/*/*.md --> .claude/
    |
    v
 copy: fixed skills, wt.sh, dashboard
@@ -74,13 +74,13 @@ Why: Claude Code protects the whole `.claude/` folder (every Write/Edit asks, an
 ## Folders
 
 - `install.sh`: orchestrates the flow.
-- `lib/detect.sh`: detector (manifests, Makefile, compose, git, docs, CI).
+- `lib/detect.sh`: detector (manifests, Makefile, compose, git, docs, CI). A JVM build is read as text (`jvm_build_text`: `pom.xml`, the Gradle build files and the version catalog they use); nothing is compiled or run.
 - `lib/render.sh`: template engine.
 - `lib/workers.sh`: the machine's test workers and the test command that reads them.
 - `templates/`: agents and skills (with `{{...}}`) and copied files.
-- `scripts/`: utilities. `export.sh` exports agents back to a profile; `mascot.mjs` draws the mascot: the walking live mark (an inline `<symbol>`, `--symbol`, pasted into `index.html` and `hub.html`) and the favicon (`--favicon-url`, pasted into the pages' `<head>`).
+- `scripts/`: utilities. `export.sh` exports agents back to a profile; `context-load.sh <project>` prints the words each installed agent always carries (its file, `project-context.md` and the skills it preloads), the number `tests/run.sh` holds a ceiling for; `mascot.mjs` draws the mascot: the walking live mark (an inline `<symbol>`, `--symbol`, pasted into `index.html` and `hub.html`) and the favicon (`--favicon-url`, pasted into the pages' `<head>`).
 - `dashboard/`: dashboard and hub in Node.
-- `tests/`: `run.sh`, `fixtures.sh`, `*.test.mjs`.
+- `tests/`: `run.sh`, `fixtures.sh`, `*.test.mjs`; `benchmark.mjs` and `benchmark-plant.sh` run real agents and are not part of `make test` (`docs/benchmark.md`).
 - `docs/`: `configuration.md` (installer and conf reference), `workflow.md` (the team's cycle), `dashboard.md` (guide), `dashboard-reference.md`, `dashboard-roadmap.md`, `environment.md`, `tech-debt.md`, and this file.
 - `profiles/`: not versioned.
 
@@ -107,11 +107,17 @@ In a project using the `generic` profile the agents are rendered: the change goe
 ## Preservation model
 
 - **Generated files** carry a cksum marker (an HTML comment in Markdown, a `#` comment in `config.yaml`). An untouched one is updated; an edited one only with `--force` (`gen_untouched`, `write_generated`).
+- **Stack skills** (`STACK_SKILL_NAMES` in `install.sh`) are rendered with the same marker, only the ones `STACK_SKILLS` selects (`auto` reads the stack lines).
+  - A generated one that is no longer selected is removed; an edited one is kept.
+  - They are in no agent's `skills:` field: the context lists them and the agents read them by path, so their cost is paid per task.
+- **Parts read on demand** (`render_aside` in `install.sh`) are rendered with the same marker, next to the skill they complete: `worktree/integrate.md` and `gate-and-commit/findings.md` with the dev agents, `team/resume.md` with the rendered orchestrator (a profile brings its own orchestrator and gets none).
+  - No `skills:` field loads them. The text that is always loaded names the file and when to open it, so the steps of an integration, of a finding fix or of a resumed change are paid for only in that round.
+  - `--check` lists a hand-edited one like any generated file.
 - **The `/team`, `/onboarding` and `/dream` skills** are copied as they are (`install_copied_skill`), not rendered, because a profile without the detector has no conf.
   - So they carry no `{{...}}` (a test checks) and read what they need, such as `OUTPUT_LANGUAGE`, from the conf at run time.
   - They get the same marker, so an untouched copy follows the source and an edited one is kept.
   - A copy from before the marker counts as untouched when its cksum matches a published version (`SKILL_SUMS_TEAM` / `SKILL_SUMS_ONBOARDING` / `SKILL_SUMS_DREAM` in `install.sh`; a test fails until the current version's cksum is appended).
-- **`wt.sh`** is copied as it is (`install_wt`): an untouched copy (cksum in `WT_SUMS`) follows the source, also on `--render`; an edited one is kept. It and the rendered `worktree` skill must move together (the skill names its arguments).
+- **`wt.sh`** is copied as it is (`install_wt`): an untouched copy (cksum in `WT_SUMS`) follows the source, also on `--render`; an edited one is kept. It and the rendered `worktree` skill must move together (the skill and its `integrate.md` name its arguments).
 - **`project-context.md`** regenerates above `<!-- ai-team:notes -->` and keeps what is below (`install_generic`).
 - **Other copied files** (agents of a named profile, the `grilling` and `/grill-me` skills) are not overwritten without `--force` (`copy_file`).
 - **The dashboard** is code, never edited by hand: a newer source replaces the installed copy without `--force` (`update_tree`), and `remove_obsolete_dashboard` deletes files older versions left there.
@@ -142,6 +148,11 @@ In a project using the `generic` profile the agents are rendered: the change goe
 - `auth.mjs`: token for remote access.
 - `launch.mjs`: sessions from the dashboard, run through the `claude` CLI with no shell: a read-only question (`claude -p` with the reading tools only, on a copy of a session when one is named), a background session (`claude --bg`) and a message to an idle one (`claude stop` then `--bg --resume`). It also reads the running sessions (`~/.claude/sessions/`). `compose.mjs` is its page side (the box) and `thread.mjs` the session's conversation in it (read from `/api/tail`, `tail.mjs`). See `docs/dashboard-reference.md`, "Sessions from the dashboard".
 - Hooks: `hook.sh` and `hook.mjs`; `guard.mjs` is the `PreToolUse` guard of the team's subagents. Details in `docs/dashboard-reference.md`.
+- **Three scripts hold what the agent files promise.** The prose says what each role does; these refuse the part that can be checked, so a confused or compacted agent cannot do it anyway:
+  - `templates/skills/worktree/wt.sh` (`integrate`, `verify`, `manifest`): a change reaches the working branch only when every commit of `<working branch>..change/<id>` is recorded and reviewed, the last round is approved, and the gate and the validation are of the head. The list comes from git, never from what an agent typed. Table in `docs/workflow.md`, "What `wt.sh integrate` checks before the merge".
+  - `dashboard/state.sh`: the only writer of the declared state, under a lock, with a compare before an atomic replace; it tracks the open fronts and moves a change to `review` only when all of them closed. `docs/dashboard-reference.md`, "Declared state".
+  - `dashboard/guard.mjs`: per-role limits on commands and files, with paths resolved and confined to the project. Same document, "Agent guard".
+  None of them is a sandbox: they read artifacts and commands, and a developer can always merge by hand. They exist so that the default path is the checked one.
 
 ## Decisions and whys
 

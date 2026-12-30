@@ -144,3 +144,30 @@ marked with the date and sha of the fix.
 - **Severity:** backlog.
 - **Suggested owner:** provisioner.
 - **State:** open.
+
+## Agent text (`templates/`)
+
+### DT-12: reviewer, spec-writer and validator carry 3% to 6% less, not the 10% planned
+- **Location:** `templates/agents/reviewer.md`, `templates/agents/spec-writer.md`, `templates/agents/validator.md`; the ceilings are in `tests/run.sh` ("agent text").
+- **Origin:** change `reduce-agent-context` (Phase 4 of the technical audit of 2026-12-06). The plan asked for 10% less per agent and 12% less for the team, against commit `9768270`.
+- **Done so far:**
+  - 2026-12-06: each rule said once. 2.4% to 7.4% less per agent, 4.8% for the team. The owner accepted it, to try it first.
+  - 2026-12-07: the owner authorised moving to files read on demand the three blocks the benchmark covers ("Integrate" of `worktree`, "Reviewer findings" of `gate-and-commit`, "Resuming a change" of the orchestrator), and nothing else. Four literal repeats were cut too. The benchmark ran before and after ([benchmark.md](benchmark.md), "Results"): ten checks equal, and B4.1 regressed until `findings.md` named the `state.sh` calls of a fix round.
+
+  | Agent | `nest-next` before | now | drop | `spring-maven` before | now | drop |
+  |---|---|---|---|---|---|---|
+  | orchestrator | 4881 | 4362 | 10.6% | 4623 | 4142 | 10.4% |
+  | builder | 4232 | 3575 | 15.5% | 3963 | 3325 | 16.1% |
+  | integrator | 4245 | 3589 | 15.5% | | | |
+  | provisioner | 3985 | 3359 | 15.7% | 3785 | 3175 | 16.1% |
+  | reviewer | 3724 | 3597 | 3.4% | 3595 | 3476 | 3.3% |
+  | spec-writer | 3629 | 3456 | 4.8% | 3358 | 3227 | 3.9% |
+  | validator | 2418 | 2277 | 5.8% | 2250 | 2125 | 5.6% |
+  | team | 27114 | 24215 | 10.7% | 21574 | 19470 | 9.8% |
+
+  Words of the fixed load (`scripts/context-load.sh`), "before" at commit `9768270`.
+- **Problem:** the team is at 10.7% (9.8% in the smaller sample), under the 12% planned, and three agents are far from 10%. The devs and the orchestrator passed it.
+- **Proposal:** "When archiving" (spec-writer, 341 words), "Cloud review" (149) and "Ad-hoc task" (112) of the reviewer can move the same way. Estimate: spec-writer 13%, reviewer 9%, team 12.5%. No benchmark check covers those three blocks: write the checks first (an archiving round, a cloud review prompt, an ad-hoc review), then run before and after. The validator has no block that serves one kind of round only, so its text stays.
+- **Severity:** backlog.
+- **Suggested owner:** provisioner.
+- **State:** open.

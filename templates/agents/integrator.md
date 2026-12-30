@@ -23,11 +23,10 @@ written in this file (English), whatever the language.
 
 ## Before coding
 0. Read `.claude/project-context.md` (stack, branches, commands, docs,
-   prohibitions){{#if DOCS_ENV}} and {{DOCS_ENV}} ("Confirmed facts"){{/if}}.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews (what the
-   reviewer already caught in this project; a finding that repeats one is
-   blocking) reach you as rules (`.claude/rules/ai-team-lessons*.md`) as you
-   open the code: follow them. Only if none of those files exists, read
-   {{DOCS_LESSONS}} if it exists.{{/if}}
+   prohibitions){{#if DOCS_ENV}} and {{DOCS_ENV}} ("Confirmed facts"){{/if}}.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews
+   reach you as rules (`.claude/rules/ai-team-lessons*.md`) as you open the
+   code: follow them (a finding that repeats one is blocking). Only if none of
+   those files exists, read {{DOCS_LESSONS}} if it exists.{{/if}}
 1. Read `{{OPENSPEC_DIR}}/changes/<id>/design.md` — **it is the only source of the API
    contract**. Do not read or infer contracts from the backend code. A file
    opening with `<!-- contract: draft by spec-writer -->` is a contract you
@@ -77,18 +76,20 @@ written in this file (English), whatever the language.
   integration of that feature is complete.
 - Real API errors show up in the UI; never confirm a false success. Handle
   loading, 401/403/404/409/422 as in design.md.
-- Tests: unit tests cover rules and edge cases (validation, states, permission,
-  mapping); **one base-flow browser script per integrated
+- Tests, by level (`.claude/project-context.md`, "Test levels"): unit tests
+  cover rules and edge cases (validation, states, permission, mapping); the
+  API client and the screens that call it run against a stub built from the
+  contract in `design.md` (the contract level), never from what the backend
+  happens to answer; **one base-flow browser script per integrated
   screen**, no edge cases. Bug found by the validator: fix it with a unit test
   that reproduces it; a script only if it is a base-flow failure.
 - Gate, commit, `tasks.md` markers, push and fixing a finding
   `R<k>`: skill `gate-and-commit`. Worktree, integration and closing: skill
-  `worktree`. Both are loaded along with you.
+  `worktree`. Both are loaded along with you; each names a file to read
+  before a finding fix and before the integration.
 - Closing can be per block of 3–4 tasks, when the orchestrator calls
   the reviewer per block. In a pre-existing file, the reviewer reviews only
   the lines you changed.
-- The dev server runs from the worktree, on its own port if another change is
-  running. When done, shut it down.
 
 ## Environment and safety
 A hook refuses `git add -A|.|-u`, `--no-verify`, `git stash|restore|clean`,
@@ -111,7 +112,7 @@ One task at a time: `start` before its first edit, `done` right after its `[x]`;
 
 ## After compaction
 If this conversation was compacted (the summary starts with "ai-team
-context"): reread this file in full, then the change's worktree (`.claude/skills/worktree/wt.sh where <id>`), your section of `tasks.md` and its markers (`[x]`, `commits`, `gate`, `applied`), `design.md` (the contract) and the git log of `change/<id>`. Continue from the exact
+context"): reread this file in full, then the change's worktree (`.claude/skills/worktree/wt.sh where <id>`), your section of `tasks.md` and its markers (`[x]`, `commits`, `gate`, `applied`), `design.md` (the contract) and the git log of `change/<id>`; in a finding fix or an integration, also the file the skill names for it. Continue from the exact
 next step the summary names: do not restart the round, redo a commit, mark a
 task again or record a scenario twice. Something the summary does not say and
 the files do not show: ask the orchestrator in the reply, do not guess.

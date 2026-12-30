@@ -69,11 +69,24 @@ The orchestrator delegates to the front's owner with `Ad-hoc task: <slug>` on th
 
 A finding or a failed test goes back to the dev, and through review again. The orchestrator stops and asks you when the same finding comes back after a fix, before a 3rd review round, or when a test fails twice on the same task.
 
+Validation follows what the change alters, not the project's layout: an endpoint, an event, a job, a migration, a CLI or a screen is checked from outside, through that boundary. Only a change with no behavior change is waived, with the reason written in `tasks.md`. And nothing is merged unreviewed: the integration checks the branch against the review, the gate and the validation, and refuses a commit that came after them.
+
 <details>
 <summary>Edge cases and the markers the cycle uses</summary>
 
-- A backend-only change in a project with a frontend skips the validator: its scenarios are checked through the screen that uses them.
+- A backend-only change in a project with a frontend is validated like any other: through its endpoint, event, job or migration, not only through the screen that uses it.
 - The flow is the same in any project: `tasks.md` with sections 0–3, `<!-- commits -->` and `<!-- gate -->` per section, `design.md` as the only API contract, `review-report.md` → `validation-report.md` → archive, `PV-<n>` for provisional decisions and `R<k>` for findings.
+
+</details>
+
+<details>
+<summary>Validation: when, through what, and the waiver</summary>
+
+The spec-writer fills section `3. Validation` of `tasks.md` by what the change alters. A change that alters something observable from outside (an HTTP or RPC endpoint or its authorization, a message or event published or consumed, a scheduled job, a migration or stored data, a CLI, a screen) gets one task per boundary, and the validator checks the spec scenarios through it: real calls, a message published on the local stack, a query after the migration, the screen. A project having a frontend does not waive a change that has no screen.
+
+Only a change with no behavior change (documentation, a refactoring the existing tests cover, tooling) leaves section 3 without tasks, with the line `Validation waived by <who> on <date>: <reason>`. The orchestrator repeats the waiver in its final report; a waived change, a scenario that did not run and a check against a mock are reported as what they are, never as passed.
+
+`validation-report.md` carries `Validated at: <front> <sha>`, the head it validated. A commit after it means validating again: the integration refuses a head the validation did not see.
 
 </details>
 
@@ -103,9 +116,25 @@ On a large change with frontend tasks, the spec-writer also drafts the API contr
 
 </details>
 
+<details>
+<summary>Model and effort of each agent</summary>
+
+Each agent's model and effort are fixed in its file (`model:`, `effort:`), so the orchestrator never passes `effort` in a call (a Claude Code older than 2.1.292 refuses it). The only models it passes are `"opus"` to the spec-writer on a large change and `"haiku"` to a helper.
+
+| Model | Effort | Agent | Why |
+|---|---|---|---|
+| Opus | medium | orchestrator | It coordinates: reads markers, delegates |
+| Opus | high | reviewer | One deep pass decides whether there is another round |
+| Sonnet, Opus on a large change | xhigh | spec-writer | A decision left out of the spec comes back as a `D-<n>` in the middle of the change, and reworking the spec costs as much as the first draft |
+| Sonnet | high | builder, integrator | A fix that breaks a working case costs a round |
+| Sonnet | medium | validator, provisioner | Scripted scenarios and environment work |
+| Haiku | its default | helper | Only simple tasks: record the gate, fix a sha, run `state.sh`, check that a service is up |
+
+</details>
+
 ## Worktrees
 
-Each change is built on its own branch, `change/<id>`, in a git worktree under `.claude/worktrees/`. Your checkout stays on your working branch, free for you. Once the change passes review and testing, the dev merges it into your branch, runs the gate, pushes and removes the worktree.
+Each change is built on its own branch, `change/<id>`, in a git worktree under `.claude/worktrees/`. Your checkout stays on your working branch, free for you. Once the change passes review and testing, the dev merges it into your branch, runs the gate, pushes and removes the worktree. The merge goes through `wt.sh integrate`, which first checks that what it is about to merge is what was reviewed, gated and validated.
 
 <details>
 <summary>The <code>wt.sh</code> script and the edge cases</summary>
@@ -116,19 +145,39 @@ The dev opens the worktree in the first round with `.claude/skills/worktree/wt.s
 
 </details>
 
+<details>
+<summary>What <code>wt.sh integrate</code> checks before the merge</summary>
+
+The list of what a merge would bring in is computed from git, never typed: `wt.sh manifest <id>` prints, per repository, the working branch, the base, the head of `change/<id>` and every commit of `<working branch>..change/<id>`. The reviewer reviews that list. `wt.sh verify <id> <front>` (and `integrate`, which runs it first) then requires, for the front's repository:
+
+| Check | Read from |
+|---|---|
+| every commit is recorded | `<!-- commits: … -->` and `<!-- applied: … -->` in `tasks.md` |
+| every commit was reviewed | a `Commits reviewed:` line of `review-report.md`, in any round |
+| the last round is `APPROVED` | the last `Result:` of `review-report.md` |
+| a green gate at the head | a `<!-- gate: <sha> name=0 … -->` line whose sha is the head, every word a `name=0` pair |
+| the test levels at the head | a `<!-- tests: <sha> unit=… integration=… contract=… e2e=… -->` line whose sha is the head, with the four levels, each stated once, none `failed`, each `skipped` with its reason after ` · `, named by the level (`integration: no Docker here`) |
+| validated at the head, when section 3 has tasks | `Result: APPROVED` and `Validated at:` in `validation-report.md` |
+| a waiver, when section 3 has no task | the line `Validation waived by <who> on <date>: <reason>` in section 3 of `tasks.md` |
+| nothing uncommitted | `git status` of the worktree |
+
+A sha counts by prefix (7 characters or more). A commit, an amend or a rebase after the approval is cited nowhere, so it is refused until a later round reads it: an applied "fix before archiving" item and a merge of the working branch into `change/<id>` get a verification round like any fix. That is also why a change's branch is never rebased or force-pushed: one that fell behind gets a merge. An ad-hoc task has no artifacts and is integrated with `--approved <sha>`, the head the reviewer returned. `Commits reviewed:`, `Result:` and `Validated at:` count only at the start of a line, so a quoted or indented mention in a finding is not a verdict. A history git cannot list is a refusal, not an empty list. The merge brings in the commit that was verified, not whatever the branch points to a moment later. A refusal lists every reason and changes nothing; a second `integrate` on an integrated change prints the same merge sha. There is no flag to skip the check: integrating something else is a merge you do by hand.
+
+</details>
+
 ## Review
 
-The reviewer reads the commits against the plan, the previous code and your standards. It never fixes code.
+The reviewer reads every commit the change would merge (`wt.sh manifest`) against the plan, the previous code and your standards. It never fixes code, runs the gate or writes anything but its report.
 
 - **It blocks** on a gap in the spec, a regression, a layer violation, a duplicated rule or a broken rule your standards mark as mandatory.
-- **It doesn't block** on a bad name, a large file, an unneeded abstraction or test layout: at most "fix before archiving".
+- **It doesn't block** on a bad name, a large file, an unneeded abstraction or test layout: at most "fix before archiving", and once applied those commits get one verification round.
 - **Every finding says exactly what to change and where** (a `Fix:` line), and the dev applies it as written.
 - **A mistake caught in two changes becomes a lesson** (`L-<n>`), and the next time it blocks.
 
 <details>
 <summary>How a review checks, and how lessons load</summary>
 
-To show a spec gap the reviewer may run a function or the change's unit tests, never the app or the e2e, which are the validator's. A duplication finding also carries a `Reuse:` line naming the existing helper to call. A dev that cannot apply a `Fix:` as written returns it instead of improvising.
+To show a spec gap the reviewer may run a function or the change's unit tests, never the app or the e2e, which are the validator's. A duplication finding also carries a `Reuse:` line naming the existing helper to call. A dev that cannot apply a `Fix:` as written returns it instead of improvising. A commit on the branch that `tasks.md` does not record is itself a blocking finding, and is still read.
 
 When archiving, the spec-writer promotes the mistake to `docs/lessons.md` (`DOCS_LESSONS`, append-only), with a `scope` of `backend`, `frontend` or `any`. The hooks and the installer turn the file into Claude Code rules (`.claude/rules/ai-team-lessons*.md`, through `dashboard/lessons.mjs`) that load when an agent opens that front's code, and again after a compaction. In a package with its own repo, Claude Code matches a worktree file by its path inside the package, so that front's lessons load for any file there. The reviewer reads the whole file and cites it.
 
@@ -184,6 +233,7 @@ Every edit needs evidence; the checks are read-only and the documents are treate
 | ad-hoc task | A targeted fix that skips the proposal. |
 | front | Backend or frontend. Each has its own dev, working branch and gate. |
 | gate | Your project's own lint, test and build commands (the `*_CMD_*` keys in the conf). |
+| test levels | Unit, integration, contract and e2e. A section closes with the state of each one (`passed`, `failed`, `skipped` with a reason, `n/a`), so a level that did not run is visible instead of silent. |
 | `D-<n>` | An open decision only you can make. |
 | `PV-<n>` | A provisional decision a dev records in `design.md` to keep going. |
 | `R<k>` | A review finding. |

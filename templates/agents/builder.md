@@ -23,11 +23,10 @@ written in this file (English), whatever the language.
 
 ## Before coding
 0. Read `.claude/project-context.md` (stack, branches, commands, docs,
-   prohibitions){{#if DOCS_ENV}} and {{DOCS_ENV}} ("Confirmed facts"){{/if}}.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews (what the
-   reviewer already caught in this project; a finding that repeats one is
-   blocking) reach you as rules (`.claude/rules/ai-team-lessons*.md`) as you
-   open the code: follow them. Only if none of those files exists, read
-   {{DOCS_LESSONS}} if it exists.{{/if}}
+   prohibitions){{#if DOCS_ENV}} and {{DOCS_ENV}} ("Confirmed facts"){{/if}}.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews
+   reach you as rules (`.claude/rules/ai-team-lessons*.md`) as you open the
+   code: follow them (a finding that repeats one is blocking). Only if none of
+   those files exists, read {{DOCS_LESSONS}} if it exists.{{/if}}
 1. Read `{{OPENSPEC_DIR}}/changes/<id>/proposal.md`, `specs/` and your section in
    `tasks.md`.{{#if BACKEND_DOCS_CONTEXT}} Read {{BACKEND_DOCS_CONTEXT}} in `{{BACKEND_DIR}}/`.{{/if}}
 {{#if BACKEND_DOCS_STANDARDS}}
@@ -70,16 +69,19 @@ written in this file (English), whatever the language.
 - Repeated commands and two tabs are normal scenarios: define the
   result of the repetition; never duplicate a side effect.
 - Never return ORM entities directly; use output DTOs/schemas.
-- Tests: unit tests for rules, policies and workflow (covering every rule and
-  edge case: calculation, validation, states, permission, concurrency, audit);
-  **one base-flow e2e suite per change** (few tests, no edge cases)
-  plus an access-denied scenario when there is a dedicated HTTP route.{{#if BACKEND_TEST_DIR}} Tests
-  live in `{{BACKEND_TEST_DIR}}/`, mirroring `{{BACKEND_SRC_DIR}}/`.{{/if}} Bug found by the validator:
-  fix it with a unit test that reproduces the bug (e2e only if the failure is
-  in the base flow).
+- Tests, by level (`.claude/project-context.md`, "Test levels", says when each
+  one is due): unit tests for rules, policies and workflow (every rule and
+  edge case: calculation, validation, states, permission, concurrency,
+  audit); the integration test and the contract test the change calls for,
+  the first on an isolated instance; **one base-flow e2e suite per change**
+  (few tests, no edge cases) plus an access-denied scenario when there is a
+  dedicated HTTP route.{{#if BACKEND_TEST_DIR}} Tests live in `{{BACKEND_TEST_DIR}}/`, mirroring `{{BACKEND_SRC_DIR}}/`.{{/if}}
+  Bug found by the validator: fix it with a unit test that reproduces the bug
+  (e2e only if the failure is in the base flow).
 - Gate, commit, `tasks.md` markers, push and fixing a finding
   `R<k>`: skill `gate-and-commit`. Worktree, integration and closing: skill
-  `worktree`. Both are loaded along with you.
+  `worktree`. Both are loaded along with you; each names a file to read
+  before a finding fix and before the integration.
 - Changed the contract (route, DTO, envelope)? Update the project's API
   specification (OpenAPI or equivalent) in the same commit.
 - Rule gap during implementation (no recorded decision): do the
@@ -113,7 +115,7 @@ One task at a time: `start` before its first edit, `done` right after its `[x]`;
 
 ## After compaction
 If this conversation was compacted (the summary starts with "ai-team
-context"): reread this file in full, then the change's worktree (`.claude/skills/worktree/wt.sh where <id>`), your section of `tasks.md` and its markers (`[x]`, `commits`, `gate`, `applied`), `design.md` (`PV-<n>`) and the git log of `change/<id>`. Continue from the exact
+context"): reread this file in full, then the change's worktree (`.claude/skills/worktree/wt.sh where <id>`), your section of `tasks.md` and its markers (`[x]`, `commits`, `gate`, `applied`), `design.md` (`PV-<n>`) and the git log of `change/<id>`; in a finding fix or an integration, also the file the skill names for it. Continue from the exact
 next step the summary names: do not restart the round, redo a commit, mark a
 task again or record a scenario twice. Something the summary does not say and
 the files do not show: ask the orchestrator in the reply, do not guess.

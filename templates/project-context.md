@@ -26,18 +26,16 @@
 {{else}}
 - OpenSpec not initialized yet (the ai-team installer creates `{{OPENSPEC_DIR}}/`)
 {{/if}}
-- **The project's own files stay as they are.** Everything the team writes for
-  itself lives in `{{OPENSPEC_DIR}}/` (specs, changes, reports), in `.ai-team/docs/`
-  (the docs it creates) or in `.ai-team/local/` (per machine, out of git: the
-  validator's evidence). `.claude/` holds what Claude Code reads (agents, skills,
-  commands, settings) and the dashboard: Claude Code protects that folder and asks
-  before every write there, so the team's working files never go in it. Never
-  create files for the team at the project root or inside the project's packages.
+- **The project's own files stay as they are.** What the team writes for itself
+  goes in `{{OPENSPEC_DIR}}/` (specs, changes, reports), `.ai-team/docs/` (the docs
+  it creates) or `.ai-team/local/` (per machine, out of git: the validator's
+  evidence). Never in `.claude/` (what Claude Code reads, and the dashboard: every
+  write there asks for permission), at the project root or inside the project's
+  packages.
 {{#if OPENSPEC_IN_AITEAM}}
 - **Run every `openspec` command from `.ai-team/`**: `cd .ai-team && openspec
-  <command>`. The CLI only finds its `openspec/` folder from there, and the
-  paths it prints (`openspec/changes/<id>/…`) are relative to `.ai-team/`: read
-  and write them as `{{OPENSPEC_DIR}}/changes/<id>/…`.
+  <command>`. The paths it prints (`openspec/changes/<id>/…`) are relative to
+  `.ai-team/`: read and write them as `{{OPENSPEC_DIR}}/changes/<id>/…`.
 {{else}}
 - OpenSpec is the team's own, at the project root (`openspec/`): run the CLI from
   the root and keep to the conventions the project already follows there.
@@ -56,11 +54,10 @@
 {{#if GIT_NO_PUSH}}
 - Push: **never** by the agents (`GIT_NO_PUSH=1`). Changes are integrated on the local working branch; the developer pushes.
 {{/if}}
-- Never `--force` on a shared branch; `--force-with-lease` only on a change's own branch, after a rebase.
+- Never a forced push (`--force`, `--force-with-lease`, `+<refspec>`), on any branch. A change's branch is not rebased or amended once its commits are recorded: one that fell behind gets a merge of the working branch.
 
 {{#if HAS_BACKEND}}
 ## Backend (`{{BACKEND_DIR}}/`)
-- Stack: {{BACKEND_STACK}}
 {{#if BACKEND_SRC_DIR}}
 - Code in `{{BACKEND_SRC_DIR}}/`{{#if BACKEND_TEST_DIR}}; tests in `{{BACKEND_TEST_DIR}}/`{{/if}}
 {{/if}}
@@ -83,8 +80,11 @@
 {{#unless BACKEND_GATE}}
   - (no command detected; fill in `BACKEND_CMD_*` in `.claude/ai-team.conf`)
 {{/unless}}
+{{#if BACKEND_CMD_INTEGRATION}}
+- integration tests (not part of the quick gate; run when a section closes): `{{BACKEND_CMD_INTEGRATION}}`
+{{/if}}
 {{#if BACKEND_CMD_E2E}}
-- e2e / integration (not part of the quick gate): `{{BACKEND_CMD_E2E}}`
+- e2e (not part of the quick gate): `{{BACKEND_CMD_E2E}}`
 {{/if}}
 {{#if BACKEND_CMD_DEV}}
 - Run locally: `{{BACKEND_CMD_DEV}}`
@@ -97,7 +97,6 @@
 {{#if HAS_FRONTEND}}
 {{#unless SAME_DIR}}
 ## Frontend (`{{FRONTEND_DIR}}/`)
-- Stack: {{FRONTEND_STACK}}
 {{#if FRONTEND_SRC_DIR}}
 - Code in `{{FRONTEND_SRC_DIR}}/`{{#if FRONTEND_TEST_DIR}}; tests in `{{FRONTEND_TEST_DIR}}/`{{/if}}
 {{/if}}
@@ -120,6 +119,9 @@
 {{#unless FRONTEND_GATE}}
   - (no command detected; fill in `FRONTEND_CMD_*` in `.claude/ai-team.conf`)
 {{/unless}}
+{{#if FRONTEND_CMD_INTEGRATION}}
+- integration tests (outside the quick gate; run when a section closes): `{{FRONTEND_CMD_INTEGRATION}}`
+{{/if}}
 {{#if FRONTEND_CMD_E2E}}
 - Browser scripts / e2e (outside the quick gate): `{{FRONTEND_CMD_E2E}}`
 {{/if}}
@@ -131,6 +133,52 @@
 {{/if}}
 
 {{/unless}}
+{{/if}}
+## Test levels
+Four levels. A dev closes a section with the state of each one in
+`tasks.md` (`<!-- tests: <sha> unit=… integration=… contract=… e2e=… -->`): `passed`, `failed`, `skipped`
+(with the reason) or `n/a` (the change has nothing at that level). A level that did not run is never `passed`.
+- **unit**: rules, calculation, validation, states, permission, mapping; no network, database or broker. Every rule and edge case of the change. Part of the quick gate.
+- **integration**: the code against the real dependency (database, broker, cache, HTTP client of another service), on an isolated instance (a container or a test instance), never a shared or production one. Due when the change touches a query, a migration, a transaction, a producer, a consumer, serialization or a client.
+- **contract**: what one side promises the other (an HTTP request and response, an event's schema), checked against the recorded contract on the side that changed. Due when the change alters something another service or the frontend consumes.
+- **e2e**: the base flow through the system's boundary; few tests, no edge cases. Due when the change adds or alters a flow a user or a client goes through.
+
+{{#if STACK_SKILLS_ON}}
+## Stack skills (read on demand)
+Rules of this project's stack, one file each. **No agent has them loaded.** Before a task that touches the
+subject (to write it, review it or validate it), read the file; the orchestrator names in the delegation the
+ones the task touches. A rule in the project's standards documents wins over a skill.
+{{#if SKILL_API_CONTRACT}}
+- `.claude/skills/api-contract/SKILL.md`: an HTTP endpoint added or altered (payload, status, error, authorization).
+{{/if}}
+{{#if SKILL_EVENT_CONTRACT}}
+- `.claude/skills/event-contract/SKILL.md`: a message or event published or consumed, or its schema.
+{{/if}}
+{{#if SKILL_KAFKA}}
+- `.claude/skills/kafka/SKILL.md`: a Kafka producer, consumer, topic or their configuration.
+{{/if}}
+{{#if SKILL_POSTGRESQL}}
+- `.claude/skills/postgresql/SKILL.md`: a migration, a table, an index, a query or a transaction.
+{{/if}}
+{{#if SKILL_JAVA_SPRING_BOOT}}
+- `.claude/skills/java-spring-boot/SKILL.md`: controllers, services, repositories, entities, configuration.
+{{/if}}
+{{#if SKILL_TESTING_JAVA}}
+- `.claude/skills/testing-java/SKILL.md`: writing, fixing or reviewing a test of the JVM code.
+{{/if}}
+{{#if SKILL_NESTJS}}
+- `.claude/skills/nestjs/SKILL.md`: a NestJS module, controller, provider, guard, pipe or entity.
+{{/if}}
+{{#if SKILL_REACT_NEXTJS}}
+- `.claude/skills/react-nextjs/SKILL.md`: a component, a page, a hook or a call to the API{{#if STACK_HAS_NEXTJS}} (Server and Client Components, Server Actions, caching){{/if}}.
+{{/if}}
+{{#if SKILL_TESTING_TYPESCRIPT}}
+- `.claude/skills/testing-typescript/SKILL.md`: writing, fixing or reviewing a test of the TypeScript or JavaScript code.
+{{/if}}
+{{#if SKILL_SECURITY_CHECKS}}
+- `.claude/skills/security-checks/SKILL.md`: authentication, authorization, outside input, secrets, personal data, uploads, a new dependency.
+{{/if}}
+
 {{/if}}
 ## Reference documents (reading order)
 {{#if DOCS_CONTEXT}}
@@ -152,7 +200,7 @@
 - Architecture and decisions: {{DOCS_ARCH}}
 {{/if}}
 {{#if DOCS_LESSONS}}
-- Lessons from past reviews (`L-<n>`, each with a `scope`; the spec-writer promotes a repeated finding at archive, the owner's `/dream` merges duplicates and retires stale ones to `## Retired`, the devs get them as rules in `.claude/rules/ai-team-lessons*.md` when they open that front's code, the reviewer cites them): {{DOCS_LESSONS}}
+- Lessons from past reviews (`L-<n>`, each with a `scope`; the devs get them as rules in `.claude/rules/ai-team-lessons*.md` when they open that front's code, the reviewer cites them, the spec-writer promotes a repeated finding at archive): {{DOCS_LESSONS}}
 {{/if}}
 {{#if DOCS_README}}
 - {{DOCS_README}}
@@ -162,7 +210,7 @@
 {{/if}}
 {{#unless DOCS_STANDARDS}}
 {{#unless BACKEND_DOCS_STANDARDS}}
-- **There is no standards document.** The reviewer uses as its yardstick the change's `design.md`, the conventions visible in the existing code and the general rules (duplication, layers, names, size). Consider creating `.ai-team/docs/standards.md` and pointing `DOCS_STANDARDS` to it.
+- **There is no standards document**: the reviewer and the devs say in their own files what they follow instead. Consider creating `.ai-team/docs/standards.md` and pointing `DOCS_STANDARDS` to it.
 {{/unless}}
 {{/unless}}
 
@@ -211,4 +259,4 @@
 <!-- ai-team:notes -->
 ## Project notes
 (Write here what the detector cannot see: business rules, external integrations,
-personas, open decisions. This section is preserved when re-rendering.)
+personas, open decisions.)

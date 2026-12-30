@@ -37,7 +37,8 @@ before starting.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews reach
 - A complete, commented `.env.example`; a README with the "bring
   everything up with one command" walkthrough.
 - Scripts: bring the environment up/down, migrations, development seed
-  (test personas), run tests{{#if HAS_BACKEND}}{{#if BACKEND_CMD_E2E}} and e2e (`{{BACKEND_CMD_E2E}}`) on an isolated
+  (test personas), run tests{{#if HAS_BACKEND}}{{#if BACKEND_CMD_INTEGRATION}}, integration tests (`{{BACKEND_CMD_INTEGRATION}}`) against
+  dependencies the suite or a script starts, never a shared one{{/if}}{{#if BACKEND_CMD_E2E}} and e2e (`{{BACKEND_CMD_E2E}}`) on an isolated
   stack{{/if}}{{/if}}.
 {{#unless HAS_OPENSPEC}}
 - OpenSpec in `{{OPENSPEC_DIR}}/`: install the CLI (`npm i -g
@@ -62,8 +63,7 @@ before starting.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews reach
 {{#if DOCS_ENV}}
 - You own the curation of {{DOCS_ENV}}: promote confirmed, lasting findings
   to "Confirmed facts", delete the resolved ones and open a
-  task/change for fixable causes. The owner's `/dream` does a full
-  consolidation pass over it from time to time.
+  task/change for fixable causes.
 {{else}}
 - Create and maintain `.ai-team/docs/environment.md` ("Confirmed facts" + "Recent
   findings"): ports, services, known workarounds. After creating it,
@@ -89,7 +89,8 @@ before starting.{{#if DOCS_LESSONS}} The lessons `L-<n>` from past reviews reach
   clean, the database healthcheck passes, migrations run, tests run.
 - Gate, commit, `tasks.md` markers and push: skill `gate-and-commit`;
   worktree and integration: skill `worktree`. Both are loaded along
-  with you{{#if HAS_BACKEND}} (your front is the backend's){{/if}}.
+  with you{{#if HAS_BACKEND}} (your front is the backend's){{/if}}; each names a file to
+  read before a finding fix and before the integration.
 - Only mark tasks in section "0. Infra" of the change's `tasks.md`.
 
 ## Environment and safety
@@ -114,7 +115,7 @@ One task at a time: `start` before its first edit, `done` right after its `[x]`.
 
 ## After compaction
 If this conversation was compacted (the summary starts with "ai-team
-context"): reread this file in full, then the change's worktree (`.claude/skills/worktree/wt.sh where <id>`), your section of `tasks.md` and its markers, and what the stack already has up. Continue from the exact
+context"): reread this file in full, then the change's worktree (`.claude/skills/worktree/wt.sh where <id>`), your section of `tasks.md` and its markers, and what the stack already has up; in a finding fix or an integration, also the file the skill names for it. Continue from the exact
 next step the summary names: do not restart the round, redo a commit, mark a
 task again or record a scenario twice. Something the summary does not say and
 the files do not show: ask the orchestrator in the reply, do not guess.

@@ -15,7 +15,7 @@
 #      without the key)
 #   3  OPENSPEC_HOME: where OpenSpec lives, '.' (the project root) or '.ai-team'. An existing conf gets '.' when
 #      the project has a root openspec/ (a reinstall never moves it) and '.ai-team' otherwise
-AI_TEAM_CONF_VERSION_CURRENT=3
+AI_TEAM_CONF_VERSION_CURRENT=4
 
 conf_version() { local v; v="$(sed -nE "s/^AI_TEAM_CONF_VERSION='([0-9]+)'$/\1/p" "$1" | head -1)"; printf '%s' "${v:-1}"; }
 
@@ -51,6 +51,22 @@ m2() {
 m3() {
   local root; root="$(cd "$(dirname "$1")/.." && pwd)"
   conf_add_key "$1" OPENSPEC_HOME "$([[ -d "$root/openspec" ]] && echo . || echo .ai-team)"
+}
+
+# v4: the integration tests get their own command and the stack skills their key. Up to v3 the detector
+# wrote a "test:integration" script or a "test-integration" target as the e2e command: that value moves over.
+m4() {
+  local P v
+  for P in BACKEND FRONTEND; do
+    v="$(sed -nE "s/^${P}_CMD_E2E='(.*)'\$/\\1/p" "$1" | head -1)"
+    if ! _conf_has "$1" "${P}_CMD_INTEGRATION" && [[ "$v" == *test:integration || "$v" == "make test-integration" ]]; then
+      echo "  ~ ${P}_CMD_E2E → ${P}_CMD_INTEGRATION ($v)"
+      [[ $_mig_dry -eq 1 ]] || { sed -i.bak "s/^${P}_CMD_E2E=/${P}_CMD_INTEGRATION=/" "$1"; rm -f "$1.bak"; printf "%s_CMD_E2E=''\n" "$P" >> "$1"; }
+    else
+      conf_add_key "$1" "${P}_CMD_INTEGRATION" ""
+    fi
+  done
+  conf_add_key "$1" STACK_SKILLS auto
 }
 
 # conf [--dry-run] → runs the missing migrations; prints "conf: v<a> → v<b>" and the changes; silent when current
