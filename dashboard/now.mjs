@@ -148,7 +148,7 @@ export const railHtml = (rail, kind) => `<div class="rail ${kind}" role="img" ar
 export const costText = (r) => `${r.time ? span(r.time) : '—'} · ${fmtUsd(r.usd)}${r.unpriced ? '+' : ''}`;
 export const rowHtml = (r) => `<div class="nrow" data-row="${esc(r.id)}">
     <div class="nmain"><div class="nid"><i class="ndot ${r.kind}" aria-hidden="true"></i><a class="mono" href="${esc(changeHref(r.id))}">${esc(r.label)}</a>${r.over ? '<span class="tag you">over budget</span>' : ''}</div>
-      <div class="ntext"><b class="${r.kind}">${r.word}</b>${r.text ? ` · ${esc(r.text)}` : ''}</div>${r.meta ? `<div class="ntext">${esc(r.meta)}</div>` : ''}${r.kind === 'stuck' ? `<div>${copyBtn(r.copy)}</div>` : ''}</div>
+      <div class="ntext"><b class="${r.kind}">${r.word}</b>${r.text ? ` · ${esc(r.text)}` : ''}</div>${r.meta || r.tests ? `<div class="ntext">${esc(r.meta || '')}${r.tests ? `${r.meta ? ' · ' : ''}<span${r.tests.ok ? '' : ' class="stuck"'}>${esc(r.tests.text)}</span>` : ''}</div>` : ''}${r.kind === 'stuck' ? `<div>${copyBtn(r.copy)}</div>` : ''}</div>
     <div class="nstage">${railHtml(r.rail, r.kind)}<div class="nfoot"><span><b>${r.rail.label}</b>${r.detail ? ` · ${esc(r.detail)}` : ''}</span><span class="mono">${costText(r)}</span></div></div></div>`;
 export function rowsHtml(m, cur = 'all') {
   const rows = m.rows.filter((r) => cur === 'all' || r.kind === cur);

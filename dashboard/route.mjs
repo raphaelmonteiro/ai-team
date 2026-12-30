@@ -3,7 +3,7 @@
 //   #output[&run=<id>][&change=<id>] · #sessions · #session=<id>
 //   #team · #agent=<name> · #settings[&at=<section>]
 
-export const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['docs', 'Documents'], ['code', 'Code'], ['review', 'Review'], ['rounds', 'Rounds']];
+export const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['docs', 'Documents'], ['code', 'Code'], ['review', 'Review'], ['rounds', 'Rounds'], ['time', 'Time']];
 
 export function parseRoute(hash) {
   const h = String(hash || '').replace(/^#/, '');

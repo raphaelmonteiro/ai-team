@@ -4,6 +4,7 @@ import { esc, getJson } from './ui.mjs';
 import { changeLabel, fileUrl } from './render.mjs';
 import { changeStatus, codeHtml, docOf, docsHtml, headHtml, needHtml, overviewHtml, reviewHtml, roundsHtml, tabsHtml, tasksHtml } from './change.mjs';
 import { taskHtml } from './task.mjs';
+import { timeTabHtml } from './time.mjs';
 import { taskHref } from './route.mjs';
 import { $, mountCards, put } from './dom.mjs';
 
@@ -43,6 +44,7 @@ export function mountChange(ctx) {
     if (r.tab === 'docs') { const file = docOf(c, r.file); return docsHtml(c, file, file ? readDoc(c.id, file) : null, { asking }); }
     if (r.tab === 'code') return codeHtml(c, readDiff(c.id));
     if (r.tab === 'review') return reviewHtml(c);
+    if (r.tab === 'time') return timeTabHtml(c);
     return r.tab === 'rounds' ? roundsHtml(c) : overviewHtml(c);
   };
 

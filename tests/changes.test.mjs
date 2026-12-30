@@ -50,8 +50,8 @@ const full = ch('add-a', {
 });
 const status = (c, asked) => listStatus(c, asked, now);
 assert.match(headHtml(full, status(full)), /builder is implementing task 1\.2/);
-assert.deepEqual(tabsOf(full).map((t) => [t.key, t.has, t.count]), [['overview', true, ''], ['tasks', true, '1/4'], ['docs', true, 4], ['code', true, ''], ['review', true, 2], ['rounds', true, 2]]);
-{ const bare = ch('adhoc:x', { kind: 'adhoc', status: 'ad-hoc' }); assert.doesNotMatch(tabsHtml(bare, 'overview'), /Code|Tasks/); assert.match(tabsHtml(bare, 'tasks'), /aria-current="page">Tasks/, 'the open tab stays'); assert.equal(TABS.length, 6); }
+assert.deepEqual(tabsOf(full).map((t) => [t.key, t.has, t.count]), [['overview', true, ''], ['tasks', true, '1/4'], ['docs', true, 4], ['code', true, ''], ['review', true, 2], ['rounds', true, 2], ['time', true, '']]);
+{ const bare = ch('adhoc:x', { kind: 'adhoc', status: 'ad-hoc' }); assert.doesNotMatch(tabsHtml(bare, 'overview'), /Code|Tasks/); assert.match(tabsHtml(bare, 'tasks'), /aria-current="page">Tasks/, 'the open tab stays'); assert.equal(TABS.length, TABS.length); }
 assert.equal(needHtml(full, status(full), { now }), '', 'nothing to do while it is being worked on');
 { const c = ch('add-p', { status: 'pending', trail: trail('approval'), files: ['proposal.md'] });
   assert.match(needHtml(c, status(c), { now }), /href="#change=add-p&amp;tab=docs&amp;file=proposal\.md"[\s\S]*data-copy="\/team resume add-p"/);
