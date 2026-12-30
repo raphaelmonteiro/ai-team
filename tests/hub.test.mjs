@@ -133,9 +133,9 @@ try {
   assert.equal(redir.status, 301); assert.equal(redir.headers.get('location'), '/p/checkout-api/');
   assert.match(await (await fetch(`${b}/p/checkout-api/`)).text(), /ai-team · dashboard/);
   assert.equal((await fetch(`${b}/p/checkout-api/feed.mjs`)).status, 200);
-  for (const u of ['/ui.css', '/ui.mjs', '/p/checkout-api/ui.css', '/p/checkout-api/ui.mjs', '/p/checkout-api/shell.mjs', '/p/checkout-api/views.mjs', '/p/checkout-api/mobile.mjs', '/p/checkout-api/render.mjs', '/p/checkout-api/overview.mjs', '/p/checkout-api/changetab.mjs', '/p/checkout-api/keys.mjs', '/p/checkout-api/uistate.mjs', '/p/checkout-api/next', '/p/checkout-api/now.mjs', '/p/checkout-api/decide.mjs', '/p/checkout-api/route.mjs', '/p/checkout-api/page-change.mjs', '/p/checkout-api/change.mjs', '/p/checkout-api/activity.mjs', '/p/checkout-api/agents.mjs', '/p/checkout-api/page-team.mjs', '/p/checkout-api/prefs.mjs', '/p/checkout-api/page-settings.mjs', '/p/checkout-api/timeline.mjs', '/p/checkout-api/api/running']) assert.equal((await fetch(b + u)).status, 200, u);
+  for (const u of ['/ui.css', '/ui.mjs', '/p/checkout-api/ui.css', '/p/checkout-api/ui.mjs', '/p/checkout-api/shell.mjs', '/p/checkout-api/views.mjs', '/p/checkout-api/mobile.mjs', '/p/checkout-api/render.mjs', '/p/checkout-api/overview.mjs', '/p/checkout-api/changetab.mjs', '/p/checkout-api/keys.mjs', '/p/checkout-api/uistate.mjs', '/p/checkout-api/next', '/p/checkout-api/next.css', '/next', '/next.css', '/projects.mjs', '/now.mjs', '/p/checkout-api/projects.mjs', '/p/checkout-api/now.mjs', '/p/checkout-api/decide.mjs', '/p/checkout-api/route.mjs', '/p/checkout-api/page-change.mjs', '/p/checkout-api/change.mjs', '/p/checkout-api/activity.mjs', '/p/checkout-api/agents.mjs', '/p/checkout-api/page-team.mjs', '/p/checkout-api/prefs.mjs', '/p/checkout-api/page-settings.mjs', '/p/checkout-api/timeline.mjs', '/p/checkout-api/api/running']) assert.equal((await fetch(b + u)).status, 200, u);
   // browser modules by name only: the rest of dashboard/ (server code, hooks) is never served
-  for (const u of ['/shell.mjs', '/next', '/now.mjs', '/server.mjs', '/p/checkout-api/server.mjs', '/p/checkout-api/collect.mjs', '/p/checkout-api/notify.mjs', '/p/checkout-api/hook.sh']) assert.equal((await fetch(b + u)).status, 404, `refuses ${u}`);
+  for (const u of ['/page-now.mjs', '/hub-next.html', '/server.mjs', '/hub.mjs', '/p/checkout-api/server.mjs', '/p/checkout-api/collect.mjs', '/p/checkout-api/notify.mjs', '/p/checkout-api/hook.sh']) assert.equal((await fetch(b + u)).status, 404, `refuses ${u}`);
   const state = await (await fetch(`${b}/p/checkout-web/api/state`)).json();
   assert.equal(state.project.dir, web);
   assert.equal((await fetch(`${b}/p/checkout-api/changes/add-x/tasks.md`)).status, 200);
@@ -152,6 +152,15 @@ try {
   { const saved = await (await fetch(`${b}/p/checkout-api/api/notify`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: 'tp1', on: ['decision'], dashboardUrl: 'https://mac.ts.net/' }) })).json();
     assert.equal(saved.view.dashboardUrl, 'https://mac.ts.net/p/checkout-api/');
     assert.equal((await (await fetch(`${b}/p/checkout-web/api/notify`)).json()).dashboardUrl, 'https://mac.ts.net/p/checkout-web/', 'another project of the hub: its own page'); }
+
+  // what needs the person in each project: filled in the background, read again when a decision comes in
+  { const until = async (ok) => { let p; for (let i = 0; i < 60; i++) { p = proj(await hubState(), 'checkout-web'); if (p.read && ok(p.now)) return p.now; await sleep(100); } return p.now; };
+    const before = await until((n) => !!n); assert.ok(before, 'the summary arrives'); assert.equal(before.needs.filter((x) => x.card).length, 0);
+    const f = path.join(web, '.claude/ai-team/local/pending/abc123.json');
+    w(f, JSON.stringify({ id: 'abc123', kind: 'permission', tool: 'Bash', summary: 'npm i left-pad', input: { command: 'npm i left-pad' }, secret: 's3cret', ts: Date.now(), pid: process.pid, sessionId: 's1' }));
+    const after = await until((n) => n && n.needs.some((x) => x.card));
+    assert.equal(after.need, before.need + 1); assert.equal(after.needs[0].code, 'npm i left-pad'); assert.doesNotMatch(JSON.stringify(after), /s3cret/);
+    fs.rmSync(f); assert.equal((await until((n) => n && n.need === before.need)).need, before.need, 'and again when it is answered'); }
 
   // real time only in the open project
   const ac = new AbortController();
