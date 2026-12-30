@@ -23,13 +23,29 @@ file.
 - **contract**: the serialized response or event against the contract
   (`MockMvc` or the project's HTTP test client asserting status, fields and
   error envelope; the event's bytes against its schema).
-- **e2e**: the application running, called through HTTP on a random port,
-  base flow only.
+- **e2e**: the application running, called through HTTP on a random port, a
+  real user's flow only.
 
 Commands of this project: unit `{{BACKEND_CMD_TEST}}`{{#if BACKEND_CMD_INTEGRATION}}; integration
 `{{BACKEND_CMD_INTEGRATION}}`{{else}}; no integration command is configured
 (`BACKEND_CMD_INTEGRATION` in `.claude/ai-team.conf`): say so when the change
 needs the level{{/if}}.
+
+## Unit first
+- The rule lives in a class or a method that takes values and returns a value
+  or a decision. The test calls it with no mock, the cases in one
+  `@ParameterizedTest`: normal, limit, invalid. A new case is a new row.
+- To test one rule you have to mock three repositories or start the context:
+  the rule is in the wrong place. Extract it from the code your change writes
+  or alters, and test the class.
+- What stays for the service: the order of the steps and what is saved, a test
+  per path and not per case of the rule. What stays for the controller: status,
+  body, authorization.
+- One rule, one level. Before writing a test, look for the one that already
+  covers the rule.
+- Not written: `contextLoads`, a derived query such as `findById`, a getter, a
+  builder, that Bean Validation or the mapper library works, that a mock
+  returns what it was told to.
 
 ## Keeping the levels apart
 - Follow the split the build already has. Maven: Surefire runs `*Test` in
@@ -70,8 +86,10 @@ needs the level{{/if}}.
 - A lowered coverage threshold or a rule turned off in the build.
 
 ## Review checklist
-- Each rule and edge case of the change has a unit test; each query,
-  migration, producer or consumer touched has an integration test.
+- Each rule and edge case of the change has a unit test; each query with logic
+  of its own, migration, producer or consumer touched has an integration test.
+- No rule tested at two levels, or through the context when a class could be
+  called; no test of the framework.
 - The tests would fail without the change (read them against the parent
   commit).
 - No test was removed or weakened; nothing was moved between levels to hide

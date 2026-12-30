@@ -167,6 +167,22 @@ A sha counts by prefix (7 characters or more). A commit, an amend or a rebase af
 
 </details>
 
+## Tests
+
+Many unit tests, few of anything else. A rule is tested once, at the lowest level that can fail when it breaks.
+
+| Level | What it covers |
+|---|---|
+| unit | Nearly all the tests: the function that holds the rule, called directly, its cases in one table. No screen, store, database or network |
+| integration | Our code against the real dependency: a query with logic of its own, a migration, a transaction, a producer or consumer |
+| contract | What one side promises the other |
+| e2e | A real user's flow, from start to finish, with no edge cases |
+
+- A rule that can only be reached through a screen, a store or a handler is extracted into a function first, in the code the change writes.
+- Each scenario of a spec says its level (`- **LEVEL** unit`), so it is automated once. The validator still runs all of them by hand, from outside.
+- Nobody writes a test of the framework, of a connection, of a getter, or of a rule another test covers. The reviewer points out a repeated test or one at too high a level as "fix before archiving", never as a blocking finding.
+- Existing tests are not rewritten: the rule applies to what a change writes or alters.
+
 ## Review
 
 The reviewer reads every commit the change would merge (`wt.sh manifest`) against the plan, the previous code and your standards. It never fixes code, runs the gate or writes anything but its report.

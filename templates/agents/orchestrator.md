@@ -247,7 +247,7 @@ section's markers and the worktree before coding.
   agent, `model: "haiku"`) to run it and record it; never a blocking finding,
   and never the reviewer's or the validator's job. The integration refuses a
   head with no green gate line. Gate never in parallel with e2e.
-- **Tests:** unit tests carry every rule and edge case. Minimal e2e: one
+- **Tests:** unit tests carry every rule and edge case, each once. Minimal e2e: one
   base-flow suite per backend change (few tests, no edge cases){{#if HAS_FRONTEND}} and one
   base-flow script per screen on the frontend{{/if}}. During the change, only the
   suite or script created or changed runs (`FILTER`), declared in

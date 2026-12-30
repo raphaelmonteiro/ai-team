@@ -289,6 +289,8 @@ t "spring: the quick gate leaves the integration command out" 'has "./mvnw -q ch
 t "test levels: recorded per section, a skipped one with its reason" 'has "<!-- tests: <sha> unit=<state> integration=<state> contract=<state> e2e=<state> -->" $P/.claude/skills/gate-and-commit/SKILL.md && has "Each \`skipped\` carries its reason" $P/.claude/skills/gate-and-commit/SKILL.md && has "## Test levels" $P/.claude/project-context.md'
 t "test levels: the reviewer reads them against the diff" 'has "**Test levels:**" $P/.claude/agents/reviewer.md && has "no test record" $P/.claude/agents/reviewer.md && has "tests not recorded" $P/.claude/agents/reviewer.md'
 t "test levels: builder, spec-writer and orchestrator" 'has "Tests, by level" $P/.claude/agents/builder.md && has "names the test level that proves it" $P/.claude/agents/spec-writer.md && has "**Test levels:**" $P/.claude/agents/orchestrator.md'
+t "test structure: unit first, one level per rule, what is not written" 'has "nearly all the tests" $P/.claude/project-context.md && has "A rule is tested at one level" $P/.claude/project-context.md && has "Never write a test of the framework" $P/.claude/project-context.md && has "## Unit first" $P/.claude/skills/testing-java/SKILL.md && has "## Unit first" "$REPO/templates/skills/testing-typescript/SKILL.md"'
+t "test structure: each scenario names its level, and the reviewer reads it" 'has "**LEVEL** unit" $P/.claude/agents/spec-writer.md && has "**LEVEL** unit" "$REPO/templates/openspec/config.yaml" && has "repeating a rule another test covers" $P/.claude/agents/reviewer.md'
 t "test levels: never against a shared or production resource" 'has "never a shared or production database" $P/.claude/skills/gate-and-commit/SKILL.md && has "never a shared or production one" $P/.claude/project-context.md'
 # stack skills: rendered only for the stack that asks for them, listed in the context, loaded by no agent
 SK="api-contract event-contract kafka postgresql java-spring-boot testing-java security-checks"
@@ -371,8 +373,8 @@ under() { # under <project> "<agent>=<ceiling> ...": every name listed is measur
   done
   [[ -z $over ]] || { echo "       | over the ceiling:$over"; return 1; }
 }
-t "nest-next: fixed load of each agent under its ceiling" 'under "$B/nest-next" "orchestrator=4410 builder=3670 integrator=3680 provisioner=3450 reviewer=3640 spec-writer=3500 validator=2300 total=24460"'
-t "spring-maven: fixed load of each agent under its ceiling" 'under "$B/spring-maven" "orchestrator=4190 builder=3420 provisioner=3270 reviewer=3520 spec-writer=3260 validator=2150 total=19670"'
+t "nest-next: fixed load of each agent under its ceiling" 'under "$B/nest-next" "orchestrator=4480 builder=3770 integrator=3800 provisioner=3550 reviewer=3750 spec-writer=3590 validator=2370 total=25300"'
+t "spring-maven: fixed load of each agent under its ceiling" 'under "$B/spring-maven" "orchestrator=4260 builder=3520 provisioner=3370 reviewer=3630 spec-writer=3360 validator=2220 total=20360"'
 bash "$REPO/scripts/context-load.sh" "$B/nest-next" > "$S/out" 2>&1; rc=$?
 t "context-load: one row per agent, with what it preloads" '[[ $rc -eq 0 ]] && [[ $(grep -c "" "$S/out") -eq 9 ]] && grep -q "^builder .* gate-and-commit worktree$" "$S/out" && grep -q "^spec-writer .* grilling$" "$S/out" && grep -q "^total " "$S/out"'
 t "context-load: no installed team is an error" '! bash "$REPO/scripts/context-load.sh" "$S/guard" > /dev/null 2>&1 && ! bash "$REPO/scripts/context-load.sh" > /dev/null 2>&1'
