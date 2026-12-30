@@ -152,7 +152,7 @@ export function roundTime(r) {
   out.model = Math.max(0, d - TIME_KINDS.reduce((n, [k]) => n + (k === 'model' ? 0 : out[k]), 0));
   return out;
 }
-const roundTasks = (r) => [...new Set((r.taskIds || []).concat(r.task ? [r.task] : []))];
+export const roundTasks = (r) => [...new Set((r.taskIds || []).concat(r.task ? [r.task] : []))];
 const FLOW_ORDER = ['spec', 'build', 'review', 'fix', 'validation', 'integration'];
 // change → { total, flows: [{ flow, ms, rounds, split }], tasks: [{ id, own, shared, sharedRounds, rounds }] }
 export function timeBoard(change, now = Date.now()) {

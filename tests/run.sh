@@ -927,6 +927,7 @@ if command -v node >/dev/null 2>&1; then
   nt pagemods "page modules: overview, change tab, shared helpers (node)" "page modules ok"
   nt now "Now page of the redesign: model, rows and decision cards (node)" "now page ok"
   nt changes "Changes pages of the redesign: addresses, list and tabs (node)" "changes pages ok"
+  nt changetime "Time tab, tests by level and review rounds of the redesign: parser, models and HTML (node)" "change time ok"
   nt livepages "Live output, Sessions and task pages of the redesign: models and HTML (node)" "live pages ok"
   nt projects "Hub of the redesign: what waits in each project, the page and the project menu (node)" "projects page ok"
   nt teampage "Team, agent and Settings pages of the redesign: status, cost, forms and the conf save (node)" "team and settings pages ok"

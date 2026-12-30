@@ -21,7 +21,7 @@ import { readPrices, readBudgets, costOf, priceKey, PRICED_AT } from './price.mj
 import { timeline, leftAt } from './timeline.mjs';
 import { VERSION, CONF_VERSION } from './version.mjs';
 import { testKey, parseTestOutput, summarizeTests } from './gate.mjs';
-import { parseTasks, parseDeclaredState, waitingFor, splitChanges, inferStage, inferTask, citedTasks, flowOf, changeFiles, parseFindings, changesBase } from './board.mjs';
+import { parseTasks, parseDeclaredState, parseTestLevels, waitingFor, splitChanges, inferStage, inferTask, citedTasks, flowOf, changeFiles, parseFindings, changesBase } from './board.mjs';
 import { stageCounts, buildTrail } from './stages.mjs';
 
 export const projectSlug = (dir) => dir.replace(/[^a-zA-Z0-9]/g, '-');
@@ -200,7 +200,7 @@ export function readChanges(projectDir, cache = null) {
       if (prev && prev.sig === sig) { changes.set(id, { ...prev.c, archived }); return; }
     }
     const c = { id, dir: path.relative(projectDir, dir), archived, tasks: { total: 0, done: 0, blocked: 0 },
-      review: null, reviewRounds: [], validation: null, sections: {}, updatedAt: null, createdAt: null, archivedOn: null, header: '', declared: null, taskList: [], files: [] };
+      review: null, reviewRounds: [], validation: null, sections: {}, updatedAt: null, createdAt: null, archivedOn: null, header: '', declared: null, testLevels: [], taskList: [], files: [] };
     try { const st = fs.statSync(dir); c.updatedAt = st.mtimeMs; c.createdAt = st.birthtimeMs || null; } catch { /* ignore */ }
     // last update: the folder's mtime misses a file edited in place, so the main files count too
     for (const f of ['tasks.md', 'proposal.md', 'design.md', 'review-report.md', 'validation-report.md']) {
@@ -219,6 +219,7 @@ export function readChanges(projectDir, cache = null) {
       const parsed = parseTasks(text);
       c.header = parsed.header;
       c.declared = parseDeclaredState(parsed.header);
+      c.testLevels = parseTestLevels(text);
       c.taskList = parsed.tasks.map((t) => ({ id: t.id, done: t.done, section: t.section, blocked: t.blocked, deps: t.deps, outside: t.outside, text: t.text, detail: t.detail, detailCut: t.detailCut, commits: t.commits }));
       for (const t of parsed.tasks) {
         c.tasks.total++; if (t.done) c.tasks.done++;
@@ -841,7 +842,7 @@ export function collect({ projectDir = process.cwd(), claudeDir = path.join(os.h
       status, stuck, trail, declared: c.declared, archived: c.archived, unknown: !!c.unknown, tasks: c.tasks, sections: c.sections, review: c.review, validation: c.validation,
       usd: usdOf(list), unpricedModels: [...new Set(list.filter((r) => r.usd === null && r.usage.total > 0).map((r) => r.model || '(unknown model)'))],
       size: list.map((r) => r.size).find(Boolean) || null, budget: budgetOf(list, usdOf(list), budgets),
-      files: c.files, taskList: c.taskList || [], findings: c.findings || [], taskMarks: (taskMarks || []).filter((m) => m.change === id), startedAt, startSource, createdAt, completedAt, waiting, tests: latestTests(list), testHistory: testHistory(list),
+      files: c.files, taskList: c.taskList || [], findings: c.findings || [], taskMarks: (taskMarks || []).filter((m) => m.change === id), startedAt, startSource, createdAt, completedAt, waiting, tests: latestTests(list), testLevels: c.testLevels || [], testHistory: testHistory(list),
       lastActivity, runs: list, handoffs, rounds: list.length,
       durationMs: list.reduce((a, r) => a + r.durationMs, 0), tokens: list.reduce((a, r) => a + r.usage.total, 0), tokenSplit: sumTok(list),
       staleAgents: list.filter(isStaleListed).map((r) => ({ agent: r.agent, runId: r.id, since: r.start, silentMs: r.silentMs })),

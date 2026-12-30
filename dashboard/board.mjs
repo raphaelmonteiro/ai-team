@@ -405,6 +405,28 @@ export function parseDeclaredState(header) {
 }
 
 // ---------------------------------------------------------------------------
+// tests by level (tasks.md), written by the agent that closes a section (skill gate-and-commit)
+// ---------------------------------------------------------------------------
+//   <!-- tests: <sha> unit=passed integration=skipped contract=n/a e2e=n/a · integration: no Docker here -->
+export const TEST_LEVELS = ['unit', 'integration', 'contract', 'e2e'];
+const TESTS_LINE = /<!--\s*tests\s*:\s*([0-9a-f]{7,40})\s+([\s\S]*?)-->/gi, NOTE_MAX = 300;
+const LEVEL_NOTE = /(?:^|[·;.]\s*)(unit|integration|contract|e2e)\s*:\s*([\s\S]*?)(?=\s*[·;.]\s*(?:unit|integration|contract|e2e)\s*:|$)/gi;
+// → the last line of each section, in the file's order: [{ section, sha, levels: [{ level, state, note }] }].
+// state: passed | failed | skipped | n/a, or null when the line does not say it; a line with no known state is not one
+export function parseTestLevels(text) {
+  const src = String(text || ''), heads = [...src.matchAll(/^##\s+(.+)$/gm)], bySection = new Map();
+  for (const m of src.matchAll(TESTS_LINE)) {
+    const at = m[2].indexOf('·'), pairs = at < 0 ? m[2] : m[2].slice(0, at), notes = {};
+    if (at >= 0) for (const n of m[2].slice(at + 1).trim().matchAll(LEVEL_NOTE)) { const v = norm(n[2]); notes[n[1].toLowerCase()] = v.length > NOTE_MAX ? `${v.slice(0, NOTE_MAX)}…` : v; }
+    const levels = TEST_LEVELS.map((level) => { const p = new RegExp(`(?:^|\\s)${level}=(passed|failed|skipped|n/a)(?=\\s|$)`).exec(pairs); return { level, state: p ? p[1] : null, note: notes[level] || '' }; });
+    if (!levels.some((l) => l.state)) continue;
+    const head = heads.filter((h) => h.index < m.index).pop(), section = head ? norm(head[1]) : '';
+    bySection.delete(section); bySection.set(section, { section, sha: m[1].slice(0, 9), levels });
+  }
+  return [...bySection.values()];
+}
+
+// ---------------------------------------------------------------------------
 // review findings (review-report.md) with their task and status
 // ---------------------------------------------------------------------------
 // A finding line: "- R<k> · <file>:<line> · category: … · severity: … · owner: … · commit <sha>[ · task <id>]",

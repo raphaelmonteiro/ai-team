@@ -40,7 +40,7 @@ export function needHtml(c, s, { asking = false, inSession = [], now = Date.now(
 // ---- tabs: one with nothing to show is left out, unless it is the open one
 export function tabsOf(c) {
   const real = c.kind === 'change' && !c.unknown, open = openFindings(c).length;
-  const has = { overview: true, tasks: (c.taskList || []).length > 0, docs: (c.files || []).length > 0, code: real, review: !!c.review || (c.findings || []).length > 0, rounds: (c.runs || []).length > 0 };
+  const has = { overview: true, tasks: (c.taskList || []).length > 0, docs: (c.files || []).length > 0, code: real, review: !!c.review || (c.findings || []).length > 0, rounds: (c.runs || []).length > 0, time: (c.runs || []).some((r) => r.durationMs) };
   const count = { tasks: has.tasks ? `${c.tasks.done}/${c.tasks.total}` : '', docs: (c.files || []).length || '', review: open || '', rounds: (c.runs || []).length || '' };
   return TABS.map(([key, label]) => ({ key, label, has: has[key], count: count[key] || '' }));
 }
@@ -73,13 +73,21 @@ function workingHtml(c, now) {
   const quiet = (c.staleAgents || []).map((a) => `<li><i class="ndot quiet" aria-hidden="true"></i><span>${esc(a.agent)}: no signal for ${span(a.silentMs)}</span></li>`);
   return on.length + quiet.length ? `<ul class="nlog">${on.join('')}${quiet.join('')}</ul>` : '<p class="dim">No agent is on this change now.</p>';
 }
+// the tests by level, as the agents recorded them in tasks.md: one block per section that recorded them
+const LEVEL = { unit: 'Unit', integration: 'Integration', contract: 'Contract', e2e: 'End to end' };
+const LEVEL_STATE = { passed: ['done', 'passed'], failed: ['stuck', 'failed'], skipped: ['you', 'skipped'], 'n/a': ['dim', 'does not apply'] };
+export function levelsHtml(c) {
+  const list = c.testLevels || []; if (!list.length) return '';
+  const row = (l) => { const [kind, word] = LEVEL_STATE[l.state] || ['dim', 'not recorded'], note = l.note || (l.state === 'skipped' ? 'No reason written.' : ''); return `<div><dt>${LEVEL[l.level]}</dt><dd><b class="${kind}">${word}</b>${note ? `<span class="dim">${mdInline(note)}</span>` : ''}</dd></div>`; };
+  return `<section><h2>Tests by level</h2>${list.map((r) => `<div class="tlevels"><p class="dim">${r.section ? `${esc(r.section)} · ` : ''}at <code>${esc(r.sha)}</code></p><dl class="facts">${r.levels.map(row).join('')}</dl></div>`).join('')}</section>`;
+}
 export function overviewHtml(c, { now = Date.now() } = {}) {
   const open = openFindings(c), blk = open.filter(blocking).length;
   const verdict = (v) => `<span class="${okReview(v) ? 'done' : 'you'}">${esc(v)}</span>`;
   const facts = [
     ['Started', c.startedAt ? esc(fmtTime(c.startedAt)) : '—'], ['Last activity', c.lastActivity ? `${span(now - c.lastActivity)} ago` : '—'],
     c.archivedOn ? ['Archived', esc(fmtTime(c.archivedOn))] : null,
-    ['Agent time', c.durationMs ? span(c.durationMs) : '—'], ['Rounds', String(c.rounds || 0)],
+    ['Agent time', c.durationMs ? `<a href="${esc(changeHref(c.id, 'time'))}">${span(c.durationMs)}</a>` : '—'], ['Rounds', String(c.rounds || 0)],
     ['Cost', `${fmtUsd(c.usd)}${(c.unpricedModels || []).length ? '+' : ''}${c.budget ? ` <span class="${c.budget.over ? 'you' : 'dim'}">of ${fmtUsd(c.budget.limit)} (${esc(c.budget.size)})</span>` : ''}`],
     c.tokenSplit ? ['Fresh tokens', fmtTok(c.tokenSplit.fresh)] : null,
     c.review ? ['Review', verdict(c.review)] : null, c.validation ? ['Validation', verdict(c.validation)] : null,
@@ -89,7 +97,7 @@ export function overviewHtml(c, { now = Date.now() } = {}) {
   return `<div class="cpcols"><div class="cpmain">
       <section><h2>Stages</h2>${stagesHtml(c)}</section>
       <section><h2>Working on it</h2>${workingHtml(c, now)}</section>
-      <section><h2>Last tests</h2>${c.tests ? `<p>${testsBadge(c.tests)} <span class="dim">${c.tests.agent ? `${esc(c.tests.agent)} · ` : ''}${c.tests.ts ? esc(fmtTime(c.tests.ts)) : ''}</span></p>${c.tests.ok === false ? testFailHtml(c.tests, { head: false }) : ''}` : '<p class="dim">No test run in its rounds yet.</p>'}</section></div>
+      <section><h2>Last tests</h2>${c.tests ? `<p>${testsBadge(c.tests)} <span class="dim">${c.tests.agent ? `${esc(c.tests.agent)} · ` : ''}${c.tests.ts ? esc(fmtTime(c.tests.ts)) : ''}</span></p>${c.tests.ok === false ? testFailHtml(c.tests, { head: false }) : ''}` : '<p class="dim">No test run in its rounds yet.</p>'}</section>${levelsHtml(c)}</div>
     <div class="cpside"><section><h2>Numbers</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="hint"><a href="${esc(activityHref(c.id))}">Everything that happened in it</a></p></section>
       ${files.length ? `<section><h2>Documents</h2><ul class="files">${files.map((f) => `<li><a href="${esc(changeHref(c.id, 'docs', f))}">${esc(docLabel(f))}</a></li>`).join('')}</ul></section>` : ''}</div></div>`;
 }

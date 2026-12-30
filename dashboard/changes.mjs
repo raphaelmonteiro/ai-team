@@ -17,15 +17,19 @@ export const LIST_FILTERS = [['open', 'Open'], ['you', 'Waiting for you'], ['stu
 const RANK = Object.fromEntries(LIST_FILTERS.map(([k], i) => [k, i]));
 const NOT_OPEN = new Set(['done', 'adhoc', 'removed']);
 const inFilter = (r, f) => f === 'all' || (f === 'open' ? !NOT_OPEN.has(r.kind) : r.kind === f);
-export const SORTS = [['need', 'What needs you first'], ['updated', 'Last updated'], ['created', 'Newest'], ['cost', 'Highest cost'], ['time', 'Longest time']];
-const SORT_BY = { updated: (r) => r.last, created: (r) => r.created, cost: (r) => r.usd || 0, time: (r) => r.time || 0 };
+export const SORTS = [['need', 'What needs you first'], ['updated', 'Last updated'], ['created', 'Newest'], ['cost', 'Highest cost'], ['time', 'Longest time'], ['reviews', 'Most review rounds']];
+const SORT_BY = { updated: (r) => r.last, created: (r) => r.created, cost: (r) => r.usd || 0, time: (r) => r.time || 0, reviews: (r) => r.reviews };
 export const PAGE = 50;
+
+const reviewsOf = (c) => (c.trail && c.trail.loops && c.trail.loops.review) || 0;
+// the last test run of its rounds, in a few words
+const testsOf = (c) => (c.tests ? { ok: c.tests.ok === true, text: c.tests.ok === true ? `${c.tests.passed ? `${plural(c.tests.passed, 'test')} passed` : 'tests passed'}` : c.tests.failed ? `${plural(c.tests.failed, 'test')} failed` : 'tests failed' } : null);
 
 // askedBy: change id → the pending decision about it (nowModel)
 export function changesModel(state, { now = Date.now(), askedBy = new Map(), filter = 'open', q = '', sort = 'need', limit = PAGE } = {}) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const all = (state.changes || []).filter((c) => c.kind !== 'no-change').map((c) => ({ ...changeRow(c, listStatus(c, askedBy.get(c.id), now)), created: c.createdAt || 0,
-    meta: [c.tasks && c.tasks.total ? `${c.tasks.done} of ${c.tasks.total} tasks` : null, c.rounds ? plural(c.rounds, 'round') : null, c.lastActivity ? `updated ${span(now - c.lastActivity)} ago` : null].filter(Boolean).join(' · ') }))
+  const all = (state.changes || []).filter((c) => c.kind !== 'no-change').map((c) => ({ ...changeRow(c, listStatus(c, askedBy.get(c.id), now)), created: c.createdAt || 0, reviews: reviewsOf(c), tests: testsOf(c),
+    meta: [c.tasks && c.tasks.total ? `${c.tasks.done} of ${c.tasks.total} tasks` : null, c.rounds ? plural(c.rounds, 'round') : null, reviewsOf(c) ? plural(reviewsOf(c), 'review round') : null, c.lastActivity ? `updated ${span(now - c.lastActivity)} ago` : null].filter(Boolean).join(' · ') }))
     .map((r) => ({ ...r, detail: r.rail.current === 'build' ? '' : r.detail, text: r.text.replace(/ Last activity .* ago\.$/, '') }));   // the meta line already says both
   const found = all.filter((r) => words.every((w) => r.id.toLowerCase().includes(w)));
   const counts = Object.fromEntries(LIST_FILTERS.map(([k]) => [k, found.filter((r) => inFilter(r, k)).length]));
