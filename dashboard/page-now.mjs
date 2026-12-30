@@ -1,5 +1,5 @@
 // The Now page of the redesign in the browser: draws now.mjs, and wires the ask box, the answers and the filters.
-import { esc, getJson } from './ui.mjs';
+import { esc } from './ui.mjs';
 import { FILTERS, agentsHtml, elsewhereHtml, filtersHtml, headline, introHtml, rowsHtml, rowsNote, sinceHtml, sinceNote, todayHtml } from './now.mjs';
 import { asksHtml } from './compose.mjs';
 import { markSeen } from './uistate.mjs';
@@ -63,4 +63,3 @@ export function mountNow(ctx) {
     },
   };
 }
-export const loadTeam = () => getJson('api/team').then((o) => (o.agents || []).map((a) => a.name)).catch(() => null);   // without it, the agents seen in the runs

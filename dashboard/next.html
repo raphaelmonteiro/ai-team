@@ -98,6 +98,17 @@
   /* activity */
   #alog section + section, #alog section + .nempty { margin-top: 28px; } #alog .nlog time { min-width: 44px; } #alog .seen > span { color: var(--muted); } #atools label { min-width: 0; max-width: 100%; } #achange { min-width: 0; max-width: 340px; }
   .nlog .leftmark { font-size: 12.5px; color: var(--warn); gap: 12px; align-items: center; } .leftmark::after { content: ''; flex: 1; border-top: 1px solid var(--line2); }
+  /* team, agent, settings */
+  section:empty { display: none; } .hint.first { margin: -6px 0 12px; } .gatebox + .gatebox { margin-top: 20px; } .gatebox > * + * { margin-top: 8px; } .gatebox .hrow { margin: 0; } aside .facts { gap: 0 !important; } #tm-project p { margin-top: 10px; } .tag { white-space: nowrap; }
+  .agnav a { display: flex; align-items: center; gap: 8px; } .agnav small { margin-left: auto; font-size: 12px; } #page-agent > .doclist, #page-settings > .doclist { flex: 1 1 190px; max-width: 240px; align-self: flex-start; } #page-agent .crumb { margin: 0 0 6px; } #ag-head h1 { font-size: 24px; } #ag-body section + section { margin-top: 28px; } #ag-body h2 span { font-family: var(--mono); } #ag-def .doc { margin-top: 14px; }
+  #tm-list .nstage .mono, #tm-others .nstage span.mono { white-space: nowrap; } #tm-list .nstage a.mono { white-space: normal; }
+  .agfacts dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 32px; } .agfacts .facts > div:first-child { border-top: 1px solid var(--line); } .idle { color: var(--muted); }
+  .setnav nav { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; } .setnav .dim:empty { display: none; } .setsec { scroll-margin-top: 76px; } .setrow { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 14px 20px; } .setrow + .setrow { border-top: 1px solid var(--line); } .setrow[hidden], .setgroup[hidden], .setsec[hidden] { display: none; } .setrow.mod { box-shadow: inset 3px 0 var(--accent); }
+  .setname { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; } .setname label, .setname b { font-weight: 500; color: var(--ink2); } .setname code { font-size: 11.5px; } .setname p { color: var(--muted); font-size: 13px; margin-top: 2px; } .setctl { flex: 1.3 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+  .setline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .setline .nfield { flex: 1 1 180px; width: auto; min-width: 0; } .setval { flex: 1 1 140px; overflow-wrap: anywhere; color: var(--ink2); } .setchk { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; } .setchk input { margin: 3px 0 0; accent-color: var(--accent); flex: none; } .setchk small { display: block; color: var(--muted); font-size: 12.5px; } .setsub { padding-left: 26px; display: flex; flex-direction: column; gap: 8px; }
+  .nfield.bad { border-color: var(--bad); } .setctl .err { font-size: 13px; } .setctl > .nbtn, .setctl > a { align-self: flex-start; } .setctl select.nfield { width: auto; align-self: flex-start; max-width: 100%; } .setgroup + .setgroup { margin-top: 20px; } .setgroup h3 { font-size: 13.5px; font-weight: 500; color: var(--ink2); margin-bottom: 8px; } #set-warn:not(:empty) { margin-bottom: 14px; }
+  .confbar { margin-top: 16px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); padding: 12px 18px; font-size: 13.5px; overflow-wrap: anywhere; } .confbar > * + * { margin-top: 10px; } .confbar h3 { font-size: 15px; } .confbar ul { padding-left: 18px; } .confbar .nline p { flex: 1 1 220px; } .confbar.on { border-color: var(--warn); } #set-confbar:has(.on) { position: sticky; bottom: 12px; }
+  .toast { position: fixed; right: 20px; bottom: 20px; z-index: 4; max-width: min(420px, calc(100vw - 40px)); padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--ink2); font-size: 13.5px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); } .toast:empty { display: none; } .toast.bad { border-color: var(--bad); color: var(--bad); }
   /* one change */
   .crumb { font-size: 13px; margin-bottom: -12px; } #cp-head h1 { font-size: 24px; overflow-wrap: anywhere; } .cphead { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: space-between; margin-top: 10px; } .cphead .ntext { flex: 1 1 320px; font-size: 15px; } .cphead .ndot { display: inline-block; margin-right: 4px; }
   .cpneeds > :empty { display: none; } #cp-cards:not(:empty) + #cp-need:not(:empty) { margin-top: 12px; } .cpneeds:not(:has(#cp-cards > *, #cp-need > *, .said:not(:empty))) { display: none; }
@@ -122,7 +133,7 @@
   @media (max-width: 720px) {
     header { padding: 10px 16px; position: static; } header .acts { display: contents; } .brand { flex: 1; } .link { order: 1; } .topnav { order: 2; width: 100%; overflow-x: auto; } .topnav a { padding: 6px 9px; } #palbtn { order: 3; } #palkey { display: none; } .away { order: 4; margin-left: auto; }
     main { padding: 24px 16px 48px; gap: 32px; } main h1 { font-size: 25px; } .strip-off { padding: 8px 16px; } .nacts { flex: 1 1 100%; } .ncard, .nrow { padding: 14px 16px; } .nstage { flex: 1 1 100%; } .askbox .nbtn { flex: 1 1 auto; } .nfield { font-size: 16px; }
-    .stages li { grid-template-columns: 1fr auto; } .stages .dim { grid-column: 1 / -1; } .stages .dim:empty { display: none; } .rbody { padding-left: 16px; } #cp-head h1 { font-size: 20px; } .round summary { gap: 4px 10px; } .round .rmain { flex: 1 1 200px; } .round .rnum { flex: 1 1 100%; text-align: left; padding-left: 36px; }
+    .stages li { grid-template-columns: 1fr auto; } .stages .dim { grid-column: 1 / -1; } .stages .dim:empty { display: none; } .rbody { padding-left: 16px; } #cp-head h1 { font-size: 20px; } #page-agent > .doclist, #page-settings > .doclist { max-width: none; flex: 1 1 100%; } #page-agent, #page-settings { gap: 20px; } .setnav nav { flex-flow: row wrap; } .setnav .nfield { flex: 1 1 100%; } .agnav small { display: none; } .setrow { padding: 14px 16px; } .setctl { flex-basis: 100%; } .round summary { gap: 4px 10px; } .round .rmain { flex: 1 1 200px; } .round .rnum { flex: 1 1 100%; text-align: left; padding-left: 36px; }
   }
   @media (prefers-reduced-motion: reduce) { .away i::after { transition: none; } }
 </style>
@@ -132,7 +143,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header>
   <div class="brand"><span class="logo" aria-hidden="true">&gt;_</span><b id="proj">ai-team</b><a id="tohub" href="/" hidden>All projects</a></div>
-  <nav class="topnav" aria-label="Pages"><a href="#now" data-page="now">Now<span class="cnt" id="cnt" hidden></span></a><a href="#changes" data-page="changes">Changes</a><a href="#activity" data-page="activity">Activity</a><a href="./#team">Team</a><a href="./#settings">Settings</a></nav>
+  <nav class="topnav" aria-label="Pages"><a href="#now" data-page="now">Now<span class="cnt" id="cnt" hidden></span></a><a href="#changes" data-page="changes">Changes</a><a href="#activity" data-page="activity">Activity</a><a href="#team" data-page="team">Team</a><a href="#settings" data-page="settings">Settings</a></nav>
   <div class="acts">
     <button type="button" class="btn" id="palbtn">Search <span class="kbd" id="palkey">⌘K</span></button>
     <button type="button" class="away" id="away" role="switch" aria-checked="false" title="When on, questions at the end of a turn also come here and to your phone"><i aria-hidden="true"></i>Away</button>
@@ -180,30 +191,48 @@
     <nav class="cptabs" id="cp-tabs" aria-label="Parts of the change" tabindex="-1"></nav>
     <div id="cp-body"></div>
   </div>
+  <div class="page" id="page-team" hidden>
+    <div class="col"><div><h1 tabindex="-1">Team</h1><p class="intro" id="tm-intro"></p></div><section id="tm-list" aria-label="Agents"></section><section id="tm-others"></section><section id="tm-checks"></section></div>
+    <aside><section id="tm-call"></section><section id="tm-project"></section></aside>
+  </div>
+  <div class="page" id="page-agent" hidden>
+    <nav class="doclist agnav" id="ag-nav" aria-label="Agents"></nav>
+    <div class="col"><div><p class="crumb"><a href="#team">Team</a></p><div id="ag-head"></div></div><section id="ag-tests"></section><section id="ag-facts" class="agfacts"></section><div id="ag-body"></div><section id="ag-def"></section></div>
+  </div>
+  <div class="page" id="page-settings" hidden>
+    <div class="doclist setnav"><input type="search" class="nfield" id="sq" aria-label="Search the settings" placeholder="Search settings" autocomplete="off"><span class="dim" id="sfound" role="status"></span><nav id="set-nav" aria-label="Sections"></nav></div>
+    <div class="col"><h1 tabindex="-1">Settings</h1>
+      <section class="setsec" id="sec-notifications" aria-labelledby="h-notif"><h2 id="h-notif">Notifications</h2><div id="set-warn"></div><div id="set-notify"></div></section>
+      <section class="setsec" id="sec-appearance" aria-labelledby="h-looks"><h2 id="h-looks">Appearance</h2><div id="set-looks"></div></section>
+      <section class="setsec" id="sec-project" aria-labelledby="h-conf"><h2 id="h-conf">This project</h2><p class="hint first">Saved in <code>.claude/ai-team.conf</code>. A save also rewrites the files the agents read.</p><div id="set-conf"></div><div id="set-confbar" aria-live="polite"></div></section></div>
+  </div>
 </main>
+<p class="toast" id="toast" role="status"></p>
 <script type="module">
 // The shell of the redesign, next to the current dashboard: navigation, palette, away switch, shortcuts and the live
 // state. The open page is in the hash (route.mjs); each page draws itself (page-*.mjs) from the same /api/state and
 // posts to the same routes as index.html.
 import { baseCommands, copyText, esc, fmtClock, fmtDur, followTheme, getJson, mountPalette, typing, walkerHtml } from './ui.mjs';
 import { nowModel, span } from './now.mjs';
-import { changeHref, oldAgentHref, parseRoute } from './route.mjs';
+import { agentHref, changeHref, parseRoute } from './route.mjs';
 import { sessionsNow } from './shell.mjs';
 import { KEYMAP, helpRows, matchKey } from './keys.mjs';
 import { seenAt } from './uistate.mjs';
 import { $, post, put } from './dom.mjs';
-import { loadTeam, mountNow } from './page-now.mjs';
+import { mountNow } from './page-now.mjs';
 import { mountChanges } from './page-changes.mjs';
 import { mountChange } from './page-change.mjs';
 import { mountActivity } from './page-activity.mjs';
+import { mountAgent, mountTeam } from './page-team.mjs';
+import { mountSettings } from './page-settings.mjs';
 
-let state = null, model = null, team = null, names = new Map(), route = parseRoute(location.hash), live = false, offline = false;
+let state = null, model = null, team = null, teamError = '', names = new Map(), route = parseRoute(location.hash), live = false, offline = false;
 const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 if (!mac) $('#palkey').textContent = 'Ctrl K';
 $('#tohub').hidden = !/^\/p\/[^/]+\//.test(location.pathname);
 
-const ctx = { state: () => state, model: () => model, names: () => names, route: () => route, refresh, render };
-const pages = { now: mountNow(ctx), changes: mountChanges(ctx), change: mountChange(ctx), activity: mountActivity(ctx) };
+const ctx = { state: () => state, model: () => model, names: () => names, route: () => route, team: () => team, teamError: () => teamError, readTeam, refresh, render };
+const pages = { now: mountNow(ctx), changes: mountChanges(ctx), change: mountChange(ctx), activity: mountActivity(ctx), team: mountTeam(ctx), agent: mountAgent(ctx), settings: mountSettings(ctx) };
 
 // ---- pages: Now, Changes and Activity come back where they were left; a change opens at its top, another tab of it stays
 const places = new Map();
@@ -213,10 +242,12 @@ addEventListener('hashchange', () => {
   const was = route; route = parseRoute(location.hash); render();
   if (was.page === route.page && was.id === route.id) {
     if (route.page === 'change' && (was.tab !== route.tab || was.file !== route.file) && $('#cp-tabs').getBoundingClientRect().top < 0) $('#cp-tabs').scrollIntoView();
+    if (pages[route.page].arrive) pages[route.page].arrive(false);
     return;
   }
-  scrollTo(0, route.page === 'change' ? 0 : places.get(route.page) || 0);
+  scrollTo(0, route.page === 'change' || route.page === 'agent' ? 0 : places.get(route.page) || 0);
   const h = $(`#page-${route.page} h1`); if (h) h.focus({ preventScroll: true });
+  if (pages[route.page].arrive) pages[route.page].arrive(true);
 });
 
 // ---- drawing ----
@@ -227,13 +258,13 @@ function warningsHtml() {
   return out.join('');
 }
 function render() {
-  document.querySelectorAll('.topnav [data-page]').forEach((a) => { if (a.dataset.page === (route.page === 'change' ? 'changes' : route.page)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.querySelectorAll('.topnav [data-page]').forEach((a) => { if (a.dataset.page === ({ change: 'changes', agent: 'team' }[route.page] || route.page)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (!state) return;
   $('#boot').hidden = !state.error;
   for (const k of Object.keys(pages)) $(`#page-${k}`).hidden = !!state.error || k !== route.page;
   if (state.error) { $('#boot').textContent = `The dashboard could not read this project: ${state.error}`; return; }
   const name = state.project.name || state.project.dir.split('/').pop();
-  model = nowModel(state, { now: Date.now(), seenAt: seenAt(state.project.dir), team });
+  model = nowModel(state, { now: Date.now(), seenAt: seenAt(state.project.dir), team: team && team.agents.map((a) => a.name) });
   names = new Map(sessionsNow(state).map((s) => [s.sessionId, s.name]));
   $('#proj').textContent = name; $('#proj').title = state.project.dir;
   $('#cnt').hidden = !model.need; $('#cnt').textContent = model.need;
@@ -264,21 +295,21 @@ async function toggleAway() {
 }
 $('#away').addEventListener('click', toggleAway);
 
-const HERE = { palette: null, next: 'next card or row', prev: 'previous card or row', allow: null, deny: null, filter: 'search the changes, or the events in Activity', back: 'from a change, back to the list', help: null };
+const HERE = { palette: null, next: 'next card or row', prev: 'previous card or row', allow: null, deny: null, filter: 'search the changes, or what the open page lists', back: 'from a change or an agent, back to the list', help: null };
 const KEYS_HERE = KEYMAP.filter((k) => k.id in HERE).map((k) => ({ ...k, help: HERE[k.id] || k.help }));
 const SHORTCUTS = helpRows(mac, KEYS_HERE).slice(0, KEYS_HERE.length);
 const go = (href) => () => { if (href.startsWith('#')) keepPlace(); location.href = href; };
 const palette = mountPalette(() => {
-  const all = [{ group: 'Pages', label: 'Go to Now', run: go('#now') }, { group: 'Pages', label: 'Go to Changes', run: go('#changes') }, { group: 'Pages', label: 'Go to Activity', run: go('#activity') }, ...baseCommands({ 'the current dashboard': './', Team: './#team', Settings: './#settings' })];
+  const all = [{ group: 'Pages', label: 'Go to Now', run: go('#now') }, { group: 'Pages', label: 'Go to Changes', run: go('#changes') }, { group: 'Pages', label: 'Go to Activity', run: go('#activity') }, { group: 'Pages', label: 'Go to Team', run: go('#team') }, { group: 'Pages', label: 'Go to Settings', hint: 'notifications, appearance, this project', run: go('#settings') }, ...baseCommands({ 'the current dashboard': './' })];
   if (!state || state.error) return all;
   return [...state.changes.filter((c) => c.kind !== 'no-change').map((c) => ({ group: 'Changes', label: c.title || c.id, hint: c.status, run: go(changeHref(c.id)) })),
-    ...state.agents.map((a) => ({ group: 'Agents', label: a.agent, run: go(oldAgentHref(a.agent)) })),
+    ...state.agents.map((a) => ({ group: 'Agents', label: a.agent, run: go(agentHref(a.agent)) })),
     { group: 'Actions', label: 'Ask a question or start a change', run: () => { go('#now')(); setTimeout(() => pages.now.ask()); } },
     { group: 'Actions', label: `Turn ${state.away && state.away.on ? 'off' : 'on'} "away from the computer"`, run: toggleAway },
     { group: 'Actions', label: 'Keyboard shortcuts', keys: ['?'], run: () => palette.help(SHORTCUTS) }, ...all];
 });
 $('#palbtn').addEventListener('click', () => palette.open());
-followTheme();
+followTheme(render);
 function moveFocus(step) {
   const items = [...document.querySelectorAll(pages[route.page].focusables)].filter((el) => el.checkVisibility()), cur = items.findIndex((el) => el.contains(document.activeElement));
   if (!items.length) return false;
@@ -288,7 +319,7 @@ function moveFocus(step) {
 const decideFocused = (act) => { const card = document.activeElement.closest('.ncard'); if (!card || !$(`[data-act="${act}"]`, card)) return false; pages[route.page].decide(card, act); };
 const ACTIONS = { next: () => moveFocus(1), prev: () => moveFocus(-1), allow: () => decideFocused('allow'), deny: () => decideFocused('deny'), help: () => palette.help(SHORTCUTS),
   filter: () => { const here = pages[route.page].search; if (here) here(); else { go('#changes')(); setTimeout(() => pages.changes.search()); } },
-  back: () => { if (route.page !== 'change') return false; go('#changes')(); } };
+  back: () => { const to = { change: '#changes', agent: '#team' }[route.page]; if (!to) return false; go(to)(); } };
 document.addEventListener('keydown', (e) => {
   const hit = matchKey(e, { mac, typing: typing(e), paletteOpen: palette.isOpen(), modalOpen: false, inTab: false, inDecision: !!document.activeElement.closest('.ncard') }, KEYS_HERE);
   if (hit && ACTIONS[hit.id] && ACTIONS[hit.id]() !== false) e.preventDefault();
@@ -304,12 +335,14 @@ async function refresh() {
     state = next; offline = false; render();
   } catch { if (my === seq) { offline = true; renderLink(); } }
 }
-loadTeam().then((t) => { team = t; render(); });
+function readTeam() { return getJson('api/team').then((o) => { team = { ...o, agents: o.agents || [] }; teamError = ''; }, (e) => { teamError = e.message; }).then(render); }   // without it, Now lists the agents seen in the runs
+readTeam();
 const es = new EventSource('events');
 es.onopen = () => { live = true; renderLink(); };
 es.onerror = () => { live = false; renderLink(); };
 es.addEventListener('update', refresh);
 render(); refresh();
+if (pages[route.page].arrive && route.page !== 'team') pages[route.page].arrive(true);
 setInterval(() => { if (!live || offline) refresh(); }, 5000);
 </script>
 </body>
