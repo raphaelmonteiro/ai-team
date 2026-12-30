@@ -15,6 +15,7 @@ rules:
     - "Decisions made keeps the question, the options and the answer (who decided, date), never the answer alone; a decision that reverses an earlier one names it (`replaces D-<n>`)."
   specs:
     - "Every requirement has WHEN/THEN scenarios, including the negative ones: permission denied, invalid state, repeated command."
+    - "Each scenario ends with the line '- **LEVEL** unit' (or integration, contract, e2e): the one test level that automates it, the lowest that can fail when it breaks; e2e only for a real user flow from start to finish. Cases of one rule are one scenario with its values, not one scenario each."
   tasks:
     - "Exactly these sections, in this order, even when one stays empty: ## 0. Infra (provisioner), ## 1. Backend (builder), ## 2. Frontend (integrator), ## 3. Validation (validator)."
     - "Each task is numbered (1.2), small (one endpoint, one integration) and states its dependencies in an HTML comment: <!-- depends on: 1.2 -->."

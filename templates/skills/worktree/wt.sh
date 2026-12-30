@@ -11,7 +11,8 @@
 #                                  exit 1 with one line per reason
 #   wt.sh integrate <id> <front> [--approved <sha>]
 #                                  verify, then merge --no-ff of change/<id> into the work branch,
-#                                  in the main checkout; prints the merge sha
+#                                  in the main checkout; prints the merge sha and, on stderr, whether the merged code is
+#                                  the same as the checked head's (the gate recorded there still holds) or not
 #   wt.sh close <id> <front>       removes that front's worktree and deletes its change branch, when it is
 #                                  integrated or has no commits; another front's worktree is never touched
 #   wt.sh close <id>               the same for every front that has commits and is integrated; a front that
@@ -134,6 +135,15 @@ cited() { # full-sha, list of words → 0 if one of the words is a prefix of the
   return 1
 }
 commits_of() { git -C "$REPO" rev-list --reverse "refs/heads/$WORK..refs/heads/$BR"; }   # what the merge brings in
+gate_after() { # merge sha → on stderr, whether the merge has exactly the code of the branch it brought in
+  local t h; t="$(git -C "$REPO" rev-parse "$1^{tree}")"
+  h="$(git -C "$REPO" rev-parse --verify -q "$1^2^{tree}" || true)"   # empty when it is not a merge commit
+  if [[ -n "$h" && "$t" == "$h" ]]; then
+    echo "wt: same code as $(git -C "$REPO" rev-parse --short "$1^2"): a gate recorded there holds for the merge" >&2
+  else
+    echo "wt: the merged code is not the one the gate ran on: run the gate in the main checkout" >&2
+  fi
+}
 manifest() { # the front set by front(): one block, on stdout
   local c
   echo "repo ${REPO#"$PROJ"/}"
@@ -294,6 +304,7 @@ case "$CMD" in
         tip="$(git -C "$REPO" rev-parse "refs/heads/$BR")"
         # no early exit in awk: on a long history it would close the pipe on git and end the script
         m="$(git -C "$REPO" rev-list --first-parent --parents HEAD | awk -v t="$tip" '$3 == t && m == "" { m = $1 } END { print m }')"
+        gate_after "${m:-HEAD}"
         git -C "$REPO" rev-parse --short "${m:-HEAD}"
       else
         echo "wt: $BR has no commits of its own; nothing to integrate" >&2
@@ -312,6 +323,7 @@ case "$CMD" in
       if grep -q CONFLICT <<< "$out"; then why="conflict"; else why="the merge failed (git output above)"; fi
       die "$why integrating $BR into $WORK; nothing was integrated (hand back to the orchestrator)"
     fi
+    gate_after HEAD
     git -C "$REPO" rev-parse --short HEAD
     ;;
   close)

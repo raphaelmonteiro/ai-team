@@ -81,7 +81,9 @@ of the reply and stop after the proposal: the orchestrator calls you again on Op
    The orchestrator reviews it; with a new contract, the builder does a pre-read
    and its questions are answered in the proposal before it goes to the dev.
    Two changes that touch the same domain piece: merge them into one.
-   The scenarios in `specs/` are what the validator will run.
+   The scenarios in `specs/` are what the validator will run. Each ends with
+   `- **LEVEL** unit` (or `integration`, `contract`, `e2e`), the one level
+   that automates it; cases of one rule are one scenario with its values.
 5. Code review **is not a section or a task**: it is a stage of the cycle,
    controlled by the orchestrator and recorded in `review-report.md`. When
    the orchestrator asks, record in the `tasks.md` header the review waiver

@@ -289,6 +289,8 @@ t "spring: the quick gate leaves the integration command out" 'has "./mvnw -q ch
 t "test levels: recorded per section, a skipped one with its reason" 'has "<!-- tests: <sha> unit=<state> integration=<state> contract=<state> e2e=<state> -->" $P/.claude/skills/gate-and-commit/SKILL.md && has "Each \`skipped\` carries its reason" $P/.claude/skills/gate-and-commit/SKILL.md && has "## Test levels" $P/.claude/project-context.md'
 t "test levels: the reviewer reads them against the diff" 'has "**Test levels:**" $P/.claude/agents/reviewer.md && has "no test record" $P/.claude/agents/reviewer.md && has "tests not recorded" $P/.claude/agents/reviewer.md'
 t "test levels: builder, spec-writer and orchestrator" 'has "Tests, by level" $P/.claude/agents/builder.md && has "names the test level that proves it" $P/.claude/agents/spec-writer.md && has "**Test levels:**" $P/.claude/agents/orchestrator.md'
+t "test structure: unit first, one level per rule, what is not written" 'has "nearly all the tests" $P/.claude/project-context.md && has "A rule is tested at one level" $P/.claude/project-context.md && has "Never write a test of the framework" $P/.claude/project-context.md && has "## Unit first" $P/.claude/skills/testing-java/SKILL.md && has "## Unit first" "$REPO/templates/skills/testing-typescript/SKILL.md"'
+t "test structure: each scenario names its level, and the reviewer reads it" 'has "**LEVEL** unit" $P/.claude/agents/spec-writer.md && has "**LEVEL** unit" "$REPO/templates/openspec/config.yaml" && has "repeating a rule another test covers" $P/.claude/agents/reviewer.md'
 t "test levels: never against a shared or production resource" 'has "never a shared or production database" $P/.claude/skills/gate-and-commit/SKILL.md && has "never a shared or production one" $P/.claude/project-context.md'
 # stack skills: rendered only for the stack that asks for them, listed in the context, loaded by no agent
 SK="api-contract event-contract kafka postgresql java-spring-boot testing-java security-checks"
@@ -371,8 +373,8 @@ under() { # under <project> "<agent>=<ceiling> ...": every name listed is measur
   done
   [[ -z $over ]] || { echo "       | over the ceiling:$over"; return 1; }
 }
-t "nest-next: fixed load of each agent under its ceiling" 'under "$B/nest-next" "orchestrator=4410 builder=3620 integrator=3630 provisioner=3400 reviewer=3640 spec-writer=3500 validator=2300 total=24460"'
-t "spring-maven: fixed load of each agent under its ceiling" 'under "$B/spring-maven" "orchestrator=4190 builder=3360 provisioner=3210 reviewer=3520 spec-writer=3260 validator=2150 total=19670"'
+t "nest-next: fixed load of each agent under its ceiling" 'under "$B/nest-next" "orchestrator=4480 builder=3770 integrator=3800 provisioner=3550 reviewer=3750 spec-writer=3590 validator=2370 total=25300"'
+t "spring-maven: fixed load of each agent under its ceiling" 'under "$B/spring-maven" "orchestrator=4260 builder=3520 provisioner=3370 reviewer=3630 spec-writer=3360 validator=2220 total=20360"'
 bash "$REPO/scripts/context-load.sh" "$B/nest-next" > "$S/out" 2>&1; rc=$?
 t "context-load: one row per agent, with what it preloads" '[[ $rc -eq 0 ]] && [[ $(grep -c "" "$S/out") -eq 9 ]] && grep -q "^builder .* gate-and-commit worktree$" "$S/out" && grep -q "^spec-writer .* grilling$" "$S/out" && grep -q "^total " "$S/out"'
 t "context-load: no installed team is an error" '! bash "$REPO/scripts/context-load.sh" "$S/guard" > /dev/null 2>&1 && ! bash "$REPO/scripts/context-load.sh" > /dev/null 2>&1'
@@ -420,6 +422,8 @@ aside_ok() { local f; for f in "$@"; do [[ -s $f ]] && ! grep -q '{{' "$f" && ta
 t "on demand: the three files are installed, rendered and marked" 'aside_ok "$K/worktree/integrate.md" "$K/gate-and-commit/findings.md" "$K/team/resume.md"'
 t "on demand: the loaded text names each file and when to open it" 'has "When the orchestrator asks you to integrate your front, read" "$K/worktree/SKILL.md" && has "\`.claude/skills/worktree/integrate.md\` first" "$K/worktree/SKILL.md" && has "\`.claude/skills/gate-and-commit/findings.md\` before you touch the code" "$K/gate-and-commit/SKILL.md" && has "Read \`.claude/skills/team/resume.md\` first" "$A/orchestrator.md"'
 t "on demand: the integration steps" 'has "wt.sh integrate <id> <front>\`: checks the change" "$K/worktree/integrate.md" && has "Do not merge by hand" "$K/worktree/integrate.md" && has "Run the gate in the main checkout" "$K/worktree/integrate.md" && has "wt.sh close <id> <front>" "$K/worktree/integrate.md" && has "Return the merge sha and the gate line." "$K/worktree/integrate.md"'
+t "gate: narrowed per commit, whole at the close, never recorded from a narrowed run" 'has "A narrowed run never goes in" "$K/gate-and-commit/SKILL.md" && has "guard tests" "$K/gate-and-commit/SKILL.md" && has "Run the quick gate with the whole suite" "$K/gate-and-commit/SKILL.md"'
+t "gate: the merge reuses only the gate of the same code and the same front" 'has "same code as <sha>" "$K/worktree/integrate.md" && has "line of **your** section" "$K/worktree/integrate.md"'
 t "on demand: the finding fix" 'has "(\`state.sh <change-id> fix <your agent name>\`)" "$K/gate-and-commit/findings.md" && has "**Same defect elsewhere.**" "$K/gate-and-commit/findings.md" && has "do not improvise a different approach" "$K/gate-and-commit/findings.md" && has "<!-- applied: R<k> <sha> -->" "$K/gate-and-commit/findings.md"'
 t "on demand: the stage a resumed change continues from" 'has "the change is not restarted and nothing done" "$K/team/resume.md" && has "review \`APPROVED\`, validation pending or \`REJECTED\` → validation" "$K/team/resume.md" && has "all approved, commits not on the working branch → integration" "$K/team/resume.md" && has "reads its own section" "$K/team/resume.md"'
 inst --render --set GIT_NO_PUSH=1 "$B/nest-next"
@@ -541,10 +545,12 @@ echo wip >> "$D/cov-1.txt"
 t "integrate: uncommitted change in the worktree, refused" 'refused cov "has uncommitted changes"'
 gc "$D" checkout -q -- cov-1.txt
 t "verify: says ok and changes nothing"              '"$W" verify cov backend > "$S/out" 2>&1 && has "ok change/cov may be integrated into v2" "$S/out" && has "commit $Bc feat: cov 2" "$S/out" && [[ "$(git -C "$BK" for-each-ref; git -C "$BK" status --porcelain)" == "$refs" ]]'
-H0="$(sha "$BK" v2)"; M="$("$W" integrate cov backend 2>/dev/null)"
+H0="$(sha "$BK" v2)"; M="$("$W" integrate cov backend 2>"$S/err")"
 t "integrate: reviewed, recorded, gated and validated, merges" '[[ -n $M && "$(git -C "$BK" rev-parse --short HEAD)" == "$M" && "$(sha "$BK" HEAD^1)" == "$H0" && "$(sha "$BK" HEAD^2)" == "$Bc" ]]'
+t "integrate: nothing else on the work branch, the recorded gate holds" 'has "same code as $(git -C "$BK" rev-parse --short "$Bc")" "$S/err" && ! has "run the gate" "$S/err"'
 H1="$(sha "$BK" v2)"
 t "integrate: a second call is a no-op with the merge sha" '[[ "$("$W" integrate cov backend 2>"$S/err")" == "$M" ]] && has "already integrated" "$S/err" && [[ "$(sha "$BK" v2)" == "$H1" ]]'
+t "integrate: a second call says again that the gate holds" 'has "same code as" "$S/err"'
 "$W" close cov backend 2>/dev/null
 # the test levels of the change: declared at the head, the four of them, none failed, a skipped one with its reason
 mk tier 1; A="$(sha "$D")"; TL="unit=passed integration=skipped contract=n/a e2e=n/a"
@@ -570,6 +576,12 @@ t "integrate: a reason that does not start with the level, refused" 'refused tie
 tier "$A $TL · integration: no Docker on this machine"
 t "integrate: skipped with its reason, merges"       '"$W" integrate tier backend >/dev/null 2>&1 && [[ "$(sha "$BK" HEAD^2)" == "$A" ]]'
 "$W" close tier backend 2>/dev/null
+# the work branch moved after the change was opened: the merge is code no gate has seen
+mk moved 1; A="$(sha "$D")"; art moved "$A" "$A" APPROVED "$A test=0"
+echo other > "$BK/other.txt"; gc "$BK" add other.txt; gc "$BK" commit -qm "feat: other"
+"$W" integrate moved backend > "$S/out" 2>"$S/err"
+t "integrate: the work branch moved, the gate has to run" '[[ "$(sha "$BK" HEAD^2)" == "$A" && "$(cat "$S/out")" == "$(git -C "$BK" rev-parse --short HEAD)" ]] && has "run the gate in the main checkout" "$S/err" && ! has "same code" "$S/err"'
+"$W" close moved backend 2>/dev/null
 # a commit after the approval, and a rewritten branch
 mk post 1; A="$(sha "$D")"; art post "$A" "$A" APPROVED "$A test=0"
 t "verify: approved change passes"                   '"$W" verify post backend >/dev/null 2>&1'

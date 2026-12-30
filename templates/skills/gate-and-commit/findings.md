@@ -17,7 +17,7 @@ close it at the end (`close <your agent name>`), as "Declared state" of the skil
   - **Callers.** For each function, type or shared value you change, find
     every caller and every other path that goes through it (`grep`), and
     confirm their behavior stays the same: the tests that cover them still
-    pass, and a path with no test gets one when the change can reach it.
+    pass, and a path with no test gets a unit test when the change can reach it.
   - **Same defect elsewhere.** The same mistake in another call site or a
     sibling rule of the same requirement: fix it in the same commit and list
     it in the reply. Anything else you notice goes in the reply, not in the

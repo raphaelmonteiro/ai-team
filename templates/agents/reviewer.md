@@ -108,7 +108,7 @@ it, and `wt.sh integrate` refuses the change without a green gate at the head.
 
 **Test levels:** read the `<!-- tests: ... -->` line that cites the head
 against the diff (the levels are in `.claude/project-context.md`). A level
-the change calls for and the line marks `n/a` (a query, a migration, a
+the change calls for and the line marks `n/a` (a query with logic of its own, a migration, a
 producer, a consumer or a client changed with `integration=n/a`; a contract
 someone consumes changed with `contract=n/a`) is a blocking finding, category
 `spec gap`. So is a `skipped` the change does not excuse; a level skipped for
@@ -141,7 +141,9 @@ The others are about how the code is written:
 - **duplication**: a function or block that repeats existing code; cite the
   existing helper with file and line;
 - **test layout**: a test outside the folder or mirror defined by the
-  project;
+  project, at a higher level than the rule needs (the scenario's `LEVEL`),
+  or repeating a rule another test covers. A test moved to a lower level
+  that still fails without the behavior is not weakened;
 - **unnecessary abstraction**: generic factory, empty interface, layer
   with no real use, generic helper (`utils`);
 - **large file**: close to the standard's limit or with more than one

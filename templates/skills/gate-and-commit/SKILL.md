@@ -45,8 +45,14 @@ in `design.md` and in `.claude/ai-team.conf`.
 
 {{/if}}
 ## During the section
-- Quick gate before the `[x]` of each task and each intermediate commit:
-  every command with code 0.
+- Quick gate before the `[x]` of each task and each intermediate commit, every
+  command with code 0, its tests narrowed to the test files the commit changes
+  or that import a file it changes (`grep`), plus the project's guard tests
+  (they read the source tree). Not `vitest related` or `--findRelatedTests`:
+  from a central file they pick most of the suite. Whole suite if it takes a
+  minute or two, or if test setup, dependencies or build changed.
+- The whole suite runs when the section closes. A narrowed run never goes in
+  the `gate` or `tests` line.
 - E2E only filtered by the change's suite or scripts, never the full one
   during development, on your own stack and never in parallel with the
   gate.
@@ -89,8 +95,8 @@ do not force it; report the message to the orchestrator.
 writing the whole file again.
 
 ## Closing the section
-Run the quick gate, the integration tests the change calls for and the
-change's filtered e2e, and write at the end of your `tasks.md` section:
+Run the quick gate with the whole suite, the integration tests the change
+calls for and the change's filtered e2e, and write at the end of your `tasks.md` section:
 
 ```
 <!-- commits: <sha> <sha> -->
@@ -102,8 +108,9 @@ change's filtered e2e, and write at the end of your `tasks.md` section:
 In `gate`, one `name=code` pair per command of the front's gate (e.g.
 `lint=0 typecheck=0 test=0 build=0 e2e=0`), with the sha of the last commit,
 the head of `change/<id>`. The integration accepts only a gate recorded at
-the head with every result `0`: after any later commit (a fix, an applied
-item, a merge of the working branch) run the gate and write the line again.
+the head with every result `0`: after later commits (fixes, applied items, a
+merge of the working branch) run it once, on the last of them, and write the
+line again.
 A command that did not run is not recorded as `0`: leave it out and say why
 in the reply.
 No e2e in the section: omit the `e2e` line.

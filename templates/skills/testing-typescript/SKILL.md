@@ -12,8 +12,9 @@ reviewing a test. The levels themselves are in `.claude/project-context.md`
 file.
 
 ## Which test is which level
-- **unit**: functions, services with their dependencies replaced, components
-  rendered with the project's testing library. No network, no database.
+- **unit**: functions first; then services with their dependencies replaced,
+  and one component rendered alone with the project's testing library. No
+  network, no database, no whole screen or whole store.
 - **integration**: the code against the real dependency in a container (the
   database of production, the broker): repositories, migrations,
   transactions, producers and consumers.
@@ -21,8 +22,24 @@ file.
   error envelope) against the contract; on the frontend, the API client and
   the screens that use it against a stub built from `design.md`, never from
   what the backend answers today.
-- **e2e**: the base flow through the boundary: HTTP against the running
+- **e2e**: a real user's flow through the boundary: HTTP against the running
   application, or one browser script per screen.
+
+## Unit first
+- The rule lives in a function that takes values and returns a value or a
+  decision. The test calls it, with the cases in one `it.each` table: normal,
+  limit, invalid. A new case is a new row, not a new file.
+- To test one rule you have to open the document, mount the screen, import,
+  save or advance a fake clock: the rule is in the wrong place. Extract it from
+  the code your change writes or alters, and test the function.
+- What stays for the component: what only it does (it shows the state it
+  received, the click calls the action, the focus goes where it should). What
+  stays for the store: that the action applies the function's result. One test
+  each, not one per case of the rule.
+- One rule, one level. Before writing a test, look for the one that already
+  covers the rule (`grep` the function's name in the tests).
+- Not written: that the framework renders, routes or validates; that a mock
+  returns what it was told to; that the database connects; a getter; a constant.
 
 Commands of this project:
 {{#if HAS_BACKEND}}
@@ -74,9 +91,12 @@ The unit commands already carry this machine's worker limit: do not change it.
   to get past a real error.
 
 ## Review checklist
-- Each rule and edge case of the change has a unit test; each query,
-  migration, producer or consumer touched has an integration test; the API
-  client is tested against the contract.
+- Each rule and edge case of the change has a unit test that calls the
+  function; each query with logic of its own, migration, producer or consumer
+  touched has an integration test; the API client is tested against the
+  contract.
+- No rule tested at two levels, or through a screen or a store when a function
+  could be called; no test of the framework.
 - The tests would fail without the change (read them against the parent
   commit).
 - No test removed, skipped or weakened; no `.only` left.

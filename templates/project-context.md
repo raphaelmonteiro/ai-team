@@ -61,7 +61,7 @@
 {{#if BACKEND_SRC_DIR}}
 - Code in `{{BACKEND_SRC_DIR}}/`{{#if BACKEND_TEST_DIR}}; tests in `{{BACKEND_TEST_DIR}}/`{{/if}}
 {{/if}}
-- Quick gate (all with code 0, before checking a task and on every commit):
+- Quick gate (all with code 0; tests narrowed until the section closes):
 {{#if BACKEND_CMD_LINT}}
   - lint: `{{BACKEND_CMD_LINT}}`
 {{/if}}
@@ -100,7 +100,7 @@
 {{#if FRONTEND_SRC_DIR}}
 - Code in `{{FRONTEND_SRC_DIR}}/`{{#if FRONTEND_TEST_DIR}}; tests in `{{FRONTEND_TEST_DIR}}/`{{/if}}
 {{/if}}
-- Quick gate (all with code 0, before checking a task and on every commit):
+- Quick gate (all with code 0; tests narrowed until the section closes):
 {{#if FRONTEND_CMD_LINT}}
   - lint: `{{FRONTEND_CMD_LINT}}`
 {{/if}}
@@ -138,10 +138,13 @@
 Four levels. A dev closes a section with the state of each one in
 `tasks.md` (`<!-- tests: <sha> unit=… integration=… contract=… e2e=… -->`): `passed`, `failed`, `skipped`
 (with the reason) or `n/a` (the change has nothing at that level). A level that did not run is never `passed`.
-- **unit**: rules, calculation, validation, states, permission, mapping; no network, database or broker. Every rule and edge case of the change. Part of the quick gate.
-- **integration**: the code against the real dependency (database, broker, cache, HTTP client of another service), on an isolated instance (a container or a test instance), never a shared or production one. Due when the change touches a query, a migration, a transaction, a producer, a consumer, serialization or a client.
+- **unit** (nearly all the tests): rules, calculation, validation, states, permission, mapping. Calls the function directly, cases in one table; no network, database, broker, whole store or screen. Every rule and edge case of the change; a rule the change writes inside a screen, store or handler goes to a function first. Part of the quick gate.
+- **integration**: the code against the real dependency (database, broker, cache, HTTP client of another service), on an isolated instance (a container or a test instance), never a shared or production one. Due when the change touches a query with logic of its own, a migration, a transaction, a producer, a consumer, serialization or a client.
 - **contract**: what one side promises the other (an HTTP request and response, an event's schema), checked against the recorded contract on the side that changed. Due when the change alters something another service or the frontend consumes.
-- **e2e**: the base flow through the system's boundary; few tests, no edge cases. Due when the change adds or alters a flow a user or a client goes through.
+- **e2e**: a real user's flow from start to finish through the system's boundary; few tests, no edge cases. Due when the change adds or alters a flow a user or a client goes through.
+
+A rule is tested at one level, the lowest that can fail when it breaks. Never write a test of the framework, of a
+connection, of a getter, or of a rule another test covers.
 
 {{#if STACK_SKILLS_ON}}
 ## Stack skills (read on demand)

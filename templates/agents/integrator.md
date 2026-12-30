@@ -77,7 +77,8 @@ written in this file (English), whatever the language.
 - Real API errors show up in the UI; never confirm a false success. Handle
   loading, 401/403/404/409/422 as in design.md.
 - Tests, by level (`.claude/project-context.md`, "Test levels"): unit tests
-  cover rules and edge cases (validation, states, permission, mapping); the
+  cover rules and edge cases (validation, states, permission, mapping); a
+  screen keeps the few tests of what only it does; the
   API client and the screens that call it run against a stub built from the
   contract in `design.md` (the contract level), never from what the backend
   happens to answer; **one base-flow browser script per integrated
