@@ -4,7 +4,7 @@
 import { esc } from './ui.mjs';
 import { changeLabel } from './render.mjs';
 import { LEVEL, plural } from './now.mjs';
-import { activityHref, changeHref } from './route.mjs';
+import { activityHref, changeHref, outputHref } from './route.mjs';
 import { eventsLog, liveRounds } from './shell.mjs';
 import { timeline } from './timeline.mjs';
 
@@ -53,7 +53,7 @@ export const changesHtml = (m) => `<option value="">Every change</option>${[...(
 
 const where = (id, tab) => (id ? `<a class="mono" href="${esc(changeHref(id, tab))}">${esc(changeLabel(id))}</a> · ` : '');
 const eventHtml = (r) => `<li data-ev="${esc(`${r.ts} ${r.kind} ${r.change || ''} ${r.text}`)}"${r.seen ? ' class="seen"' : ''}><time class="mono" datetime="${new Date(r.ts).toISOString()}">${esc(hm(r.ts))}</time><i class="ndot ${LEVEL[r.level] || LEVEL.info}" aria-hidden="true"></i><span>${where(r.change, TAB[r.kind])}${esc(r.text)}</span></li>`;
-const liveHtml = (r) => `<li><time class="mono">now</time><i class="ndot working" aria-hidden="true"></i><span>${where(r.change, 'rounds')}${esc(r.agent)} running for <span data-since="${r.since}"></span>, last activity <span data-since="${r.last}"></span> ago${r.what ? `: ${esc(r.what)}` : ''}</span></li>`;
+const liveHtml = (r) => `<li><time class="mono">now</time><i class="ndot working" aria-hidden="true"></i><span>${where(r.change, 'rounds')}${esc(r.agent)} running for <span data-since="${r.since}"></span>, last activity <span data-since="${r.last}"></span> ago${r.what ? `: ${esc(r.what)}` : ''} · <a href="${esc(outputHref(r.id))}">Follow its output</a></span></li>`;
 
 export function logHtml(m, now = Date.now()) {
   if (!m.total && !m.live.length) return '<p class="nempty">Rounds, tests, decisions and refusals show up here as the agents work. Start on the <a href="#now">Now</a> page.</p>';

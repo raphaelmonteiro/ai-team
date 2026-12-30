@@ -25,6 +25,8 @@
 <main id="main" tabindex="-1">
   <p class="intro" id="boot">Loading…</p>
   <div id="warnings" hidden></div>
+  <div id="notice" hidden></div>
+  <nav class="cptabs" id="actnav" aria-label="Activity" hidden><a href="#activity" data-page="activity">Events</a><a href="#output" data-page="output">Live output</a><a href="#sessions" data-page="sessions">Sessions</a></nav>
   <div class="page" id="page-now" hidden>
   <div class="col">
     <div><h1 id="headline" tabindex="-1"></h1><p class="intro" id="intro"></p></div>
@@ -54,6 +56,22 @@
     <div class="ltools" id="atools"><input type="search" class="nfield" id="aq" aria-label="Search the events" placeholder="Search by text, agent or change" autocomplete="off"><label>Change <select class="nfield" id="achange"></select></label></div>
     <div class="chips" id="atypes" role="group" aria-label="Filter the events by type"></div>
     <div id="alog"></div>
+  </div>
+  <div class="page" id="page-output" hidden>
+    <nav class="doclist outnav" id="out-nav" aria-label="Rounds"></nav>
+    <div class="col"><div><h1 tabindex="-1">Live output</h1><p class="intro" id="out-intro"></p></div><select class="nfield" id="out-pick" aria-label="Round to follow"></select>
+      <div id="out-head"></div><div class="outbox" id="out-box" tabindex="0" role="log" aria-label="Steps of the round" aria-live="off"></div><p class="hint" id="out-note"></p></div>
+  </div>
+  <div class="page one" id="page-sessions" hidden>
+    <div><h1 tabindex="-1">Sessions</h1><p class="intro" id="sl-intro"></p></div>
+    <div id="sl-list"></div>
+    <section aria-label="Ask or start"><form class="sbox" id="sl-box"></form></section>
+    <section id="sl-answers"></section>
+  </div>
+  <div class="page" id="page-session" hidden>
+    <nav class="doclist agnav" id="ss-nav" aria-label="Sessions"></nav>
+    <div class="col"><div id="ss-head"></div><div id="ss-need"></div><section id="ss-work"></section>
+      <div class="thread" id="ss-thread" role="log" aria-label="Conversation"></div><form class="sbox" id="ss-box"></form><section id="ss-answers"></section></div>
   </div>
   <div class="page one" id="page-change" hidden>
     <p class="crumb"><a href="#changes">Changes</a></p>
@@ -85,7 +103,7 @@
 // posts to the same routes as index.html.
 import { baseCommands, copyText, esc, fmtClock, fmtDur, followTheme, getJson, mountPalette, typing, walkerHtml } from './ui.mjs';
 import { nowModel, span } from './now.mjs';
-import { agentHref, changeHref, parseRoute } from './route.mjs';
+import { agentHref, changeHref, parseRoute, sessionHref } from './route.mjs';
 import { sessionsNow } from './shell.mjs';
 import { KEYMAP, helpRows, matchKey } from './keys.mjs';
 import { seenAt } from './uistate.mjs';
@@ -95,6 +113,8 @@ import { mountNow } from './page-now.mjs';
 import { mountChanges } from './page-changes.mjs';
 import { mountChange } from './page-change.mjs';
 import { mountActivity } from './page-activity.mjs';
+import { mountOutput } from './page-output.mjs';
+import { mountSession, mountSessions } from './page-sessions.mjs';
 import { mountAgent, mountTeam } from './page-team.mjs';
 import { mountSettings } from './page-settings.mjs';
 
@@ -104,8 +124,17 @@ let state = null, model = null, team = null, teamError = '', names = new Map(), 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 if (!mac) $('#palkey').textContent = 'Ctrl K';
 
-const ctx = { state: () => state, model: () => model, names: () => names, route: () => route, team: () => team, teamError: () => teamError, readTeam, refresh, render };
-const pages = { now: mountNow(ctx), changes: mountChanges(ctx), change: mountChange(ctx), activity: mountActivity(ctx), team: mountTeam(ctx), agent: mountAgent(ctx), settings: mountSettings(ctx) };
+const ctx = { state: () => state, model: () => model, names: () => names, route: () => route, team: () => team, teamError: () => teamError, readTeam, refresh, render, tick, openSession };
+const pages = { now: mountNow(ctx), changes: mountChanges(ctx), change: mountChange(ctx), activity: mountActivity(ctx), output: mountOutput(ctx), sessions: mountSessions(ctx), session: mountSession(ctx), team: mountTeam(ctx), agent: mountAgent(ctx), settings: mountSettings(ctx) };
+
+const GROUP = { change: 'changes', agent: 'team', output: 'activity', sessions: 'activity', session: 'activity' };   // the entry of the navigation a page belongs to
+// opens a session from another page: just started with a first message, or to ask it something again
+function openSession(id, { started = null, ask = null } = {}) {
+  keepPlace();
+  if (started) pages.session.wrote(id, started.name, started.text);
+  location.hash = sessionHref(id);
+  if (ask) setTimeout(() => pages.session.use('ask', ask), 50);
+}
 
 // ---- pages: Now, Changes and Activity come back where they were left; a change opens at its top, another tab of it stays
 const places = new Map();
@@ -115,11 +144,11 @@ addEventListener('hashchange', () => {
   const was = route; route = parseRoute(location.hash); render();
   if (hub) drawSwitch();
   if (was.page === route.page && was.id === route.id) {
-    if (route.page === 'change' && (was.tab !== route.tab || was.file !== route.file) && $('#cp-tabs').getBoundingClientRect().top < 0) $('#cp-tabs').scrollIntoView();
+    if (route.page === 'change' && (was.tab !== route.tab || was.file !== route.file || was.task !== route.task) && $('#cp-tabs').getBoundingClientRect().top < 0) $('#cp-tabs').scrollIntoView();
     if (pages[route.page].arrive) pages[route.page].arrive(false);
     return;
   }
-  scrollTo(0, route.page === 'change' || route.page === 'agent' ? 0 : places.get(route.page) || 0);
+  scrollTo(0, ['change', 'agent', 'output', 'session'].includes(route.page) ? 0 : places.get(route.page) || 0);
   const h = $(`#page-${route.page} h1`); if (h) h.focus({ preventScroll: true });
   if (pages[route.page].arrive) pages[route.page].arrive(true);
 });
@@ -128,11 +157,18 @@ addEventListener('hashchange', () => {
 function warningsHtml() {
   const out = [], nn = state.hooks && state.hooks.noNode;
   if (nn) out.push('<div class="warnbox"><b>The hooks are not running:</b> <code>hook.sh</code> found no <code>node</code>, so decisions and exact round times do not reach this page. Set <code>AI_TEAM_NODE=/path/to/node</code> in the app\'s environment.</div>');
+  return out.join('');
+}
+// the installer's own notice: on a phone it goes under the page, so what needs you is the first thing there
+function noticeHtml() {
+  const out = [];
   if (state.install && state.install.warning) out.push(`<div class="warnbox">${esc(state.install.warning)} <button type="button" class="nbtn small" data-copy="./install.sh --check">Copy <code>./install.sh --check</code></button></div>`);
   return out.join('');
 }
 function render() {
-  document.querySelectorAll('.topnav [data-page]').forEach((a) => { if (a.dataset.page === ({ change: 'changes', agent: 'team' }[route.page] || route.page)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.querySelectorAll('.topnav [data-page]').forEach((a) => { if (a.dataset.page === (GROUP[route.page] || route.page)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  const act = (GROUP[route.page] || route.page) === 'activity'; $('#actnav').hidden = !act;
+  if (act) $('#actnav').querySelectorAll('a').forEach((a) => { if (a.dataset.page === (route.page === 'session' ? 'sessions' : route.page)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (!state) return;
   $('#boot').hidden = !state.error;
   for (const k of Object.keys(pages)) $(`#page-${k}`).hidden = !!state.error || k !== route.page;
@@ -145,6 +181,7 @@ function render() {
   $('#cnt').hidden = !model.need; $('#cnt').textContent = model.need;
   document.title = `${model.need ? `(${model.need}) ` : ''}${pages[route.page].title()} · ${name}`;
   const warn = warningsHtml(); put('#warnings', warn); $('#warnings').hidden = !warn;
+  const notice = noticeHtml(); put('#notice', notice); $('#notice').hidden = !notice;
   pages[route.page].render();
   $('#away').setAttribute('aria-checked', String(!!(state.away && state.away.on)));
   renderLink(); tick();
@@ -169,7 +206,7 @@ function followHub() { if (!projectId || hubTimer) return; readHub(); hubTimer =
 function drawSwitch() {
   const m = switchModel(hub, projectId);
   $('#proj').hidden = true; $('#switch').hidden = false; $('#swname').textContent = m.name; put('#swmenu', switchHtml(m, location.hash));
-  $('#swcnt').hidden = !m.elsewhere; $('#swcnt').textContent = m.elsewhere; $('#swcnt').title = `${m.elsewhere} waiting for you in other projects`;
+  $('#swcnt').hidden = !m.elsewhere; $('#swcnt').textContent = `+${m.elsewhere}`; $('#swcnt').title = `${m.elsewhere} waiting for you in other projects`;
 }
 document.addEventListener('click', (e) => { if (!e.target.closest('#switch')) $('#switch').open = false; });
 $('#switch').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#switch').open) { e.stopPropagation(); $('#switch').open = false; $('#switch summary').focus(); } });
@@ -182,16 +219,18 @@ async function toggleAway() {
 }
 $('#away').addEventListener('click', toggleAway);
 
-const HERE = { palette: null, next: 'next card or row', prev: 'previous card or row', allow: null, deny: null, filter: 'search the changes, or what the open page lists', back: 'from a change or an agent, back to the list', help: null };
+const HERE = { palette: null, next: 'next card or row', prev: 'previous card or row', allow: null, deny: null, filter: 'search the changes, or what the open page lists', back: 'from a task, a change, an agent or a session, back to the list', help: null };
 const KEYS_HERE = KEYMAP.filter((k) => k.id in HERE).map((k) => ({ ...k, help: HERE[k.id] || k.help }));
 const SHORTCUTS = helpRows(mac, KEYS_HERE).slice(0, KEYS_HERE.length);
 const go = (href) => () => { if (href.startsWith('#')) keepPlace(); location.href = href; };
 const palette = mountPalette(() => {
-  const all = [{ group: 'Pages', label: 'Go to Now', run: go('#now') }, { group: 'Pages', label: 'Go to Changes', run: go('#changes') }, { group: 'Pages', label: 'Go to Activity', run: go('#activity') }, { group: 'Pages', label: 'Go to Team', run: go('#team') }, { group: 'Pages', label: 'Go to Settings', hint: 'notifications, appearance, this project', run: go('#settings') }, ...baseCommands({ 'the current dashboard': './' })];
+  const all = [{ group: 'Pages', label: 'Go to Now', run: go('#now') }, { group: 'Pages', label: 'Go to Changes', run: go('#changes') }, { group: 'Pages', label: 'Go to Activity', run: go('#activity') }, { group: 'Pages', label: 'Go to Live output', run: go('#output') }, { group: 'Pages', label: 'Go to Sessions', run: go('#sessions') }, { group: 'Pages', label: 'Go to Team', run: go('#team') }, { group: 'Pages', label: 'Go to Settings', hint: 'notifications, appearance, this project', run: go('#settings') }, ...baseCommands({ 'the current dashboard': './' })];
   if (!state || state.error) return all;
   return [...state.changes.filter((c) => c.kind !== 'no-change').map((c) => ({ group: 'Changes', label: c.title || c.id, hint: c.status, run: go(changeHref(c.id)) })),
     ...(hub ? [{ group: 'Projects', label: 'Go to all projects', run: go('/next') }, ...switchModel(hub, projectId).others.map((p) => ({ group: 'Projects', label: `Go to ${p.name}`, hint: p.team, run: go(projectHref(p.id, location.hash)) }))] : []),
     ...state.agents.map((a) => ({ group: 'Agents', label: a.agent, run: go(agentHref(a.agent)) })),
+    ...sessionsNow(state).map((s) => ({ group: 'Sessions', label: s.name, hint: s.state, run: go(sessionHref(s.sessionId)) })),
+    { group: 'Actions', label: 'Start a session', run: () => { go('#sessions')(); setTimeout(() => pages.sessions.compose('start')); } },
     { group: 'Actions', label: 'Ask a question or start a change', run: () => { go('#now')(); setTimeout(() => pages.now.ask()); } },
     { group: 'Actions', label: `Turn ${state.away && state.away.on ? 'off' : 'on'} "away from the computer"`, run: toggleAway },
     { group: 'Actions', label: 'Keyboard shortcuts', keys: ['?'], run: () => palette.help(SHORTCUTS) }, ...all];
@@ -207,7 +246,7 @@ function moveFocus(step) {
 const decideFocused = (act) => { const card = document.activeElement.closest('.ncard'); if (!card || !$(`[data-act="${act}"]`, card)) return false; pages[route.page].decide(card, act); };
 const ACTIONS = { next: () => moveFocus(1), prev: () => moveFocus(-1), allow: () => decideFocused('allow'), deny: () => decideFocused('deny'), help: () => palette.help(SHORTCUTS),
   filter: () => { const here = pages[route.page].search; if (here) here(); else { go('#changes')(); setTimeout(() => pages.changes.search()); } },
-  back: () => { const to = { change: '#changes', agent: '#team' }[route.page]; if (!to) return false; go(to)(); } };
+  back: () => { const to = route.task ? changeHref(route.id, 'tasks') : { change: '#changes', agent: '#team', session: '#sessions' }[route.page]; if (!to) return false; go(to)(); } };
 document.addEventListener('keydown', (e) => {
   const hit = matchKey(e, { mac, typing: typing(e), paletteOpen: palette.isOpen(), modalOpen: false, inTab: false, inDecision: !!document.activeElement.closest('.ncard') }, KEYS_HERE);
   if (hit && ACTIONS[hit.id] && ACTIONS[hit.id]() !== false) e.preventDefault();

@@ -8,7 +8,7 @@ const now = Date.now(), min = 60e3;
 
 // --- addresses
 assert.equal(idOf('/p/shop-api/next'), 'shop-api'); assert.equal(idOf('/next'), null);
-for (const [hash, want] of [['', ''], ['#changes', '#changes'], ['#activity&type=tests&change=x', '#activity'], ['#settings&at=project', '#settings'], ['#change=add-a&tab=code', '#changes'], ['#agent=builder', '#team'], ['#teamx', ''], ['#now', '']])
+for (const [hash, want] of [['', ''], ['#changes', '#changes'], ['#activity&type=tests&change=x', '#activity'], ['#settings&at=project', '#settings'], ['#change=add-a&tab=code', '#changes'], ['#agent=builder', '#team'], ['#session=s1', '#sessions'], ['#output&run=a', '#output'], ['#teamx', ''], ['#now', '']])
   assert.equal(projectHref('b', hash), `/p/b/next${want}`, `from ${hash}`);
 
 // --- the summary of a project agrees with its Now page
